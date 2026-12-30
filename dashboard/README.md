@@ -1,81 +1,96 @@
-# PCAP Dashboard V2
+# PCAP Dashboard V3
 
-A Python tool that takes a PCAP / PCAPNG file, extracts the data itself (packets, TCP streams, HTTP transactions),
-displays it in a dashboard, and lets you ask free-form questions about it using Gemini. Every AI answer comes with
-evidence (frames and timestamps), and the system **automatically verifies** that evidence against the actual packets.
+A Python tool that takes a PCAP / PCAPNG file, extracts the data itself (packets, TCP streams, HTTP transactions, flows), displays it, and lets you ask free-form questions about it using Gemini.
 
-## Installation
-
-Requires Python 3.10 or later.
-
-```bash
-git clone https://github.com/bnayaamitay/pcap-dashboard.git
-cd pcap-dashboard
-python -m venv .venv
-.venv\Scripts\activate          # Windows   (Linux/Mac: source .venv/bin/activate)
-pip install -r requirements.txt
-```
-
-## Gemini API key
-
-The Ask AI tab needs a Gemini API key (the rest of the dashboard works without it).
-
-1. Create a free key in Google AI Studio: https://aistudio.google.com/apikey (sign in with a Google account → **Create API key**).
-2. Copy the example file to `.env`:
-   ```bash
-   copy .env.example .env          # Windows   (Linux/Mac: cp .env.example .env)
-   ```
-3. Open `.env` and replace `your-api-key-here` with your key:
-   ```
-   GEMINI_API_KEY=your-api-key-here
-   ```
-
-`.env` is listed in `.gitignore`, so the key is never committed. If there is no `.env`, you can also paste the key into the sidebar field; it is used only for the current session and not saved.
+Version 3 adds our own [reliable protocol over UDP](../protocol.md). The dashboard rebuilds a transfer message by message, connects it to the logs of the programs, checks automatically that the rules of the protocol were kept, and compares CUBIC with Compound TCP.
 
 ## Running
 
-```bash
-streamlit run app.py
-```
-The browser opens at http://localhost:8501. In the sidebar, pick a recording from the `captures/` folder or upload a file.
+Install the project as described in the [main README](../README.md), and then, from the main folder:
 
-Automated tests (compared against values we found manually in Wireshark):
 ```bash
-python -m pytest -v
+streamlit run dashboard/app.py
 ```
 
-## Project structure
+The browser opens at http://localhost:8501. The list in the sidebar has the runs of our protocol (`captures/`) and three samples of an older project (`dashboard/captures/`).
 
-| File | Purpose |
-|---|---|
-| `pcap_analyzer.py` | Reading the capture, TCP reassembly, HTTP parsing, request↔response matching, TLS SNI extraction |
-| `ai_assistant.py` | Building the AI context, the prompt, calling Gemini, and verifying the evidence |
-| `flows.py` | V2: splitting the capture into flows (5-tuple), client/server, packet direction |
-| `features.py` | V2: features of one flow (first 30 packets, plus our own features) |
-| `charts.py` | Charts (Plotly) |
-| `app.py` | Dashboard UI (Streamlit), including the bottom tab bar and its icons |
-| `style.css` | Apple-style look: frosted-glass cards, sidebar and floating tab bar |
-| `.streamlit/config.toml` | Theme colours and font |
-| `tests/test_analyzer.py` | Analyzer tests against values checked manually in Wireshark |
-| `tests/test_flows.py` | V2 flow tests on the client / proxy / server captures, checked against Wireshark |
-| `tests/test_features.py` | V2 feature tests (per-direction values checked with tshark) |
-| `docs/flow_features.md` | V2 in depth: flow definition, every feature, worked examples from the sample captures |
-| `captures/` | Sample captures: `הקלטה 1-6` are web browsing over HTTP and HTTPS; `scenario1-3` are a JSON-over-TCP client, caching proxy and server (see `docs/flow_features.md`) |
+With **Upload a file** you can choose a capture of your own. To see everything, choose its two `.jsonl` logs together with it, in any order. Without the logs the dashboard still works, but dropped messages, timeouts and the congestion window are known only to the program, so they are missing.
+
+The tests of the dashboard:
+
+```bash
+python -m pytest dashboard/tests
+```
 
 ## What the dashboard shows
 
-The tabs are switched from a floating bar at the bottom of the page, one icon per tab. Only the open tab is drawn, and a row selected in a table is cleared when you move to another tab.
+The tabs are switched from a floating bar at the bottom of the page, one icon per tab.
 
 | Tab | Content |
 |---|---|
-| Header | Packet count, start/end time, duration, size |
+| Header | Packet count, start and end time, duration, size |
 | Overview | Traffic volume over time, protocol distribution, top endpoints and conversations |
 | Packets | Packet list with filtering by protocol / IP / port |
-| HTTP Transactions | Every request with its response: method, host, URI, addresses, ports, status, response time, frames. Clicking a row shows headers, parameters, and the number of TCP segments |
-| TCP Streams | Every TCP connection; selecting a stream shows all its packets and a description (handshake / FIN / RST) |
-| Flows (V2) | All TCP/UDP flows (5-tuple). Selecting a flow shows its endpoints, times and packet count, the basic features of its first 30 packets (charts + table), our own features with what/why for each, and a CSV download of the feature vector |
+| HTTP | Every request with its response: method, host, URI, status, response time, frames. Clicking a row shows headers, parameters, and the number of TCP segments |
+| TCP | Every TCP connection. Selecting a stream shows all its packets and a description (handshake / FIN / RST) |
+| Flows (V2) | All TCP/UDP flows (5-tuple). Selecting a flow shows its endpoints, times and packet count, the basic features of its first 30 packets, our own features with what/why for each, and a CSV download |
+| **Transport (V3)** | One run of our protocol: its numbers, the automatic checks, the message process as a drawing and as a table, and three charts over time |
+| **Compare (V3)** | Two runs next to each other, normally CUBIC and Compound TCP |
 | Ask AI | Free-form question, answer, confidence level, and verified evidence |
-| Exposure Report | What an eavesdropper can see: data sent over plain HTTP versus what is visible even over HTTPS (IPs, sizes, SNI) |
+| Exposure | What an eavesdropper can see: data sent over plain HTTP versus what is visible even over HTTPS (IPs, sizes, SNI) |
+
+## Version 3: the reliable UDP protocol
+
+### Two independent sources
+
+| | The capture | The log |
+|---|---|---|
+| Who writes it | Wireshark (dumpcap) | Our client and server |
+| What only it knows | What really crossed the network, and when | What was dropped before the network, when a timer ran out, the congestion window |
+
+Both have the connection number, the segment number, the attempt and the part of every message, and this is how a log event is connected to its frame. Nothing is guessed from the time. The losses come from the log, and the capture is an independent proof of what really passed: a message that the log calls `DROPPED` must not be in the capture.
+
+### The message process
+
+Every message has its frame, time, sender, type, sequence number, ACK, size, and marks. The events of the log are placed between them by their time, and they have no frame number.
+
+| Mark | Meaning |
+|---|---|
+| `retransmission` | A segment that was sent before (`attempt` is above 1) |
+| `duplicate message` | The server already had this segment |
+| `duplicate ACK` | The same number as the ACK before it |
+| `old ACK` | A lower number than the ACK before it |
+| `gap: M1 is missing` | An earlier segment did not arrive yet |
+| `refused` | The server does not accept it: too large, or outside the window |
+| `sent again` | A message of the handshake or of the closing that was sent before |
+
+The drawing shows the client on the left and the server on the right. A `DATA` message is a slope: it leaves the client at the time that is in the log, waits in the emulated network, and gets to the server at the time that is in the capture. A red cross is a message that was dropped.
+
+Below it there are three charts with the same time axis: the segments, the congestion window, and the round trip time. A cut of the window is exactly below the segment that was lost.
+
+### Automatic checks
+
+Each check answers one question with PASS, WARNING or FAIL and a short explanation. The checks do not trust the numbers that the client prints. They count again, from the messages and the events.
+
+| Check | FAIL | WARNING |
+|---|---|---|
+| Handshake | Data before the `SYN/ACK`, or without the `ACK` | A message of the handshake was lost and sent again |
+| Sequence numbers | The numbers do not rise one by one, one of them is missing, or the same number carries other bytes | There is no `FIN`, so the end is not known |
+| ACK numbers | An `ACK` is not the highest number with nothing missing before it | A `DATA` message has no `ACK` in the capture |
+| Window | More segments in flight than `window_size`, `rwnd` or the congestion window allow | There is no log |
+| Message size | A message is larger than the server allows | The size is not in the capture |
+| Timeout → retransmission | A timeout did not lead to a retransmission of the same message | A timer ran for the wrong time, the client gave up, or a retransmission was not necessary |
+| Congestion window | A change that does not follow the algorithm: 70% (CUBIC) or 50% (Compound) after a loss, 1 after a timeout, at most +1 for an ACK in slow start | There is no log |
+| Log and capture | A dropped message is in the capture, or a message that was sent is not there | There is no log |
+| Content | The bytes that were rebuilt from the capture do not have the SHA-256 of the source, or the server says so | A segment is not in the capture |
+
+When a check does not pass, the frames and the events behind the answer are shown right below it. When it passes, they are behind the button **Show**.
+
+To see a FAIL, open `8_broken_window.pcapng` or `9_broken_timeout.pcapng`. They were recorded with a client that has a bug on purpose. In the first one the message arrives complete, so only the checks can tell that a rule was broken.
+
+### Comparing two runs
+
+The tab **Compare** first checks that the comparison is fair: the same settings, and the same transmissions lost. Then it shows the numbers side by side, the two windows on the same scale, and how much data was acknowledged at every moment.
 
 ## Version 2: flows
 
@@ -121,7 +136,7 @@ mistaken for a real packet, and every flow gives a vector of the same length (96
 ### Our own features
 
 The first seven are metadata features and work on encrypted traffic too: the first five use the
-same 30-packet window as the basic set, `syn_attempts` and `outcome` look at the whole flow. Application features read our client/proxy/server protocol (one JSON object per
+same 30-packet window as the basic set, `syn_attempts` and `outcome` look at the whole flow. Application features read the protocol of the client/proxy/server samples (one JSON object per
 line), which is not encrypted, over the whole reassembled flow. For flows that do not carry this
 protocol (e.g. TLS) they are shown as not available, with the reason.
 
@@ -145,15 +160,44 @@ protocol (e.g. TLS) they are shown as not available, with the reason.
 
 ## How the AI part works
 
-1. **The AI does not receive the PCAP file.** Our code extracts the data and sends only structured JSON: a capture summary, the transactions table, TLS connections, and the selected stream. The stream attached to a question is determined by a number written in the question ("stream 23") or by the last row selected in the TCP Streams tab (the Ask AI tab shows which stream will be included, with a button to leave it out).
+1. **The AI does not receive the PCAP file.** Our code extracts the data and sends only structured JSON: a capture summary, the transactions table, TLS connections, the selected stream, and for our protocol (V3) the settings and the numbers of the run, the answers of the checks, and every loss, timeout and retransmission. A TCP stream is attached by writing its number in the question ("stream 23") or by selecting its row in the TCP tab.
 2. **Precomputed facts** (`precomputed_facts`): the slowest request, status code counts, requests per host, and more are computed in Python, so the model doesn't need to do calculations over long tables.
 3. **Structured output**: the model returns JSON with `answer`, `evidence`, `confidence`, and `caveats`.
 4. **Evidence verification**: for every frame the model cites, we check that it exists and that the timestamp matches. ✅ / ⚠️ / ❌ are shown, and if any evidence is wrong the confidence drops to low.
 5. **Model**: `gemini-3.5-flash-lite`, a lightweight "lite" model that is economical with tokens. If Google is overloaded (error 503), the request is automatically retried up to 3 times, and each attempt is limited to 25 seconds (configured via `DEFAULT_MODEL` in `ai_assistant.py`).
 6. **Privacy**: email addresses and phone numbers are masked before sending (can be turned off in the sidebar).
 
+### Gemini API key
+
+Only the Ask AI tab needs a key.
+
+1. Create a free key in Google AI Studio: https://aistudio.google.com/apikey (sign in with a Google account → **Create API key**).
+2. In the folder `dashboard/`, copy the example file to `.env`:
+   ```bash
+   copy .env.example .env          # Windows   (Linux/Mac: cp .env.example .env)
+   ```
+3. Open `.env` and replace `your-api-key-here` with your key.
+
+`.env` is listed in `.gitignore`, so the key is never committed. You can also paste the key into the sidebar. Then it is used only for the current session and not saved.
+
+## Project structure
+
+| File | Purpose |
+|---|---|
+| `app.py` | Dashboard UI (Streamlit), including the bottom tab bar |
+| `loading.py` | V3: finding the captures and reading them together with their logs |
+| `pcap_analyzer.py` | Reading the capture, TCP reassembly, HTTP parsing, request↔response matching, TLS SNI extraction |
+| `transport.py` | V3: rebuilding a run of our protocol from the capture and the logs |
+| `checks.py` | V3: the automatic checks |
+| `transport_pages.py`, `transport_charts.py` | V3: the tabs Transport and Compare, and their charts |
+| `flows.py`, `features.py` | V2: splitting the capture into flows, and the features of a flow |
+| `ai_assistant.py` | The AI context, the prompt, calling Gemini, and verifying the evidence |
+| `charts.py`, `style.css`, `.streamlit/config.toml` | Charts of the other tabs, and the look |
+| `docs/flow_features.md` | V2 in depth: flow definition, every feature, worked examples |
+
 ## Technical notes
 - Frame numbers match the No. column in Wireshark (starting at 1).
 - An HTTP message split across several TCP segments is reported at the frame that completed it, as in Wireshark. Out-of-order segments and retransmissions are handled.
 - Response time = the time between the request frame and the response frame (like `http.time` in Wireshark).
 - Requests are matched to responses by order within the same TCP connection (this is how HTTP/1.1 works).
+- The format of our own messages is defined once, in `messages.py` of the main folder. The dashboard uses the same code to read them, but it works out the ACK numbers and the content by itself, because it checks the server.
