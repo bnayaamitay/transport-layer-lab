@@ -278,6 +278,37 @@ def test_the_numbers_of_a_run_come_from_both_sources():
     assert (numbers["min_rtt_ms"], numbers["median_rtt_ms"]) == (100.0, 100.0)
 
 
+def test_the_time_that_is_lost_when_the_window_is_small():
+    numbers = transport.summary(make_run(SMALL_CAPTURE, client_log=SMALL_LOG))
+    assert numbers["waiting_seconds"] == 1.0                             # one timer of 1 second
+    assert numbers["loss_cuts"] == 0
+    assert numbers["small_window_share"] == 1.0                          # always below 4 packets
+    cubic, compound = transport.summary(real_run("3_cubic")), transport.summary(real_run("4_compound"))
+    assert cubic["waiting_seconds"] == cubic["timeouts"] * 1.0
+    assert cubic["small_window_share"] > compound["small_window_share"]
+
+
+def test_which_transmissions_were_lost():
+    """The position among all the DATA messages that the client sent, from 1."""
+    log = [
+        event(0.00, "DROPPED", type="SYN", attempt=1, cause="controlled loss"),       # not DATA
+        event(0.01, "SEND", type="DATA", seq=0, attempt=1),
+        event(0.01, "SEND", type="DATA", seq=1, attempt=1),
+        event(0.01, "DROPPED", type="DATA", seq=1, attempt=1, cause="random loss"),
+        event(1.01, "SEND", type="DATA", seq=1, attempt=2),
+        event(1.02, "SEND", type="DATA", seq=2, attempt=1),
+        event(1.02, "DROPPED", type="DATA", seq=2, attempt=1, cause="random loss"),
+    ]
+    assert transport.lost_transmissions(make_run(SMALL_CAPTURE, client_log=log)) == [2, 4]
+    assert transport.lost_transmissions(make_run(SMALL_CAPTURE)) == []
+
+
+def test_the_two_real_runs_lost_the_same_transmissions():
+    """Same loss_prob and seed, so the two algorithms met the same network."""
+    cubic, compound = (transport.lost_transmissions(real_run(name)) for name in ("3_cubic", "4_compound"))
+    assert len(cubic) > 10 and cubic == compound
+
+
 def test_without_a_log_only_the_capture_gives_numbers():
     numbers = transport.summary(make_run(SMALL_CAPTURE))
     assert numbers["capture_seconds"] == pytest.approx(1.15)
