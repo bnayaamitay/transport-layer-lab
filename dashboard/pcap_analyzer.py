@@ -38,6 +38,8 @@ from scapy.layers.inet6 import IPv6
 from scapy.layers.l2 import ARP, Ether
 from scapy.utils import PcapReader
 
+import transport
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -129,6 +131,8 @@ class CaptureAnalysis:
     # V2: the reassembled bytes of every TCP direction, for application-layer flow features.
     # tcp_data[stream][(ip, port) of the sender] = (data, chunks), as returned by reassemble().
     tcp_data: dict[int, dict[Endpoint, tuple[bytes, list]]] = field(default_factory=dict)
+    # V3: frame -> message, for the UDP packets that carry our reliable protocol.
+    udp_messages: dict[int, transport.Message] = field(default_factory=dict)
 
 
 @dataclass
@@ -138,6 +142,7 @@ class _PacketPass:
     streams_by_endpoints: dict[frozenset, TcpStream] = field(default_factory=dict)
     streams: list[TcpStream] = field(default_factory=list)           # in order of first packet
     dns_names: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
+    udp_messages: dict[int, transport.Message] = field(default_factory=dict)
 
 
 @dataclass
@@ -645,14 +650,15 @@ def _add_tcp_packet(row: dict, pkt, ip_layer, found: _PacketPass) -> None:
     row["tcp_stream"] = stream.index
 
 
-def _add_udp_packet(row: dict, pkt, dns_names: dict[str, set[str]]) -> None:
+def _add_udp_packet(row: dict, pkt, found: _PacketPass) -> None:
     """
-    Fill in the row of a UDP packet (DNS answers also teach us host names).
+    Fill in the row of a UDP packet. DNS answers also teach us host names, and
+    messages of our reliable protocol are kept for the Transport tab (V3).
 
     Args:
         row: the packet's row (updated in place).
         pkt: the scapy packet.
-        dns_names: IP -> names, updated from DNS answers.
+        found: what pass 1 collected so far (host names and messages are added).
     """
     udp = pkt[UDP]
     row.update(sport=udp.sport, dport=udp.dport)
@@ -660,7 +666,14 @@ def _add_udp_packet(row: dict, pkt, dns_names: dict[str, set[str]]) -> None:
     row["info"] = f"{udp.sport} → {udp.dport} Len={len(udp.payload)}"
     if DNS in pkt:
         row["protocol"] = "MDNS" if row["protocol"] == "MDNS" else "DNS"
-        row["info"] = _dns_info(pkt[DNS], dns_names)
+        row["info"] = _dns_info(pkt[DNS], found.dns_names)
+        return
+    # udp.len counts the 8 bytes of the UDP header too
+    message = transport.read_message(bytes(udp.payload)[:max((udp.len or 0) - 8, 0)])
+    if message is not None:
+        found.udp_messages[row["frame"]] = message
+        row.update(protocol=transport.PROTOCOL, info=transport.message_text(message),
+                   payload_len=len(message.payload))
 
 
 def _other_ip_protocol(pkt, ip_layer) -> str:
@@ -710,7 +723,7 @@ def _packet_row(frame_number: int, pkt, found: _PacketPass) -> dict:
     if TCP in pkt:
         _add_tcp_packet(row, pkt, ip_layer, found)
     elif UDP in pkt:
-        _add_udp_packet(row, pkt, found.dns_names)
+        _add_udp_packet(row, pkt, found)
     else:
         row["protocol"] = _other_ip_protocol(pkt, ip_layer)
     return row
@@ -953,7 +966,8 @@ def analyze_pcap(path: str | Path) -> CaptureAnalysis:
 
     return CaptureAnalysis(file_name=path.name, summary=summary, packets=packets,
                            streams=streams, transactions=transactions,
-                           hostnames=hostnames, tcp_data=result.tcp_data)
+                           hostnames=hostnames, tcp_data=result.tcp_data,
+                           udp_messages=found.udp_messages)
 
 
 def _dns_info(dns, names: dict[str, set[str]]) -> str:
