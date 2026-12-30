@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets: never commit API keys
+.env
+*.key
+
+# Files the programs create while running
+received/
+logs/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+~$*
+
+# Streamlit local config
+.streamlit/secrets.toml

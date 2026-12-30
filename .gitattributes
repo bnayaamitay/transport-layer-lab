@@ -1,0 +1,4 @@
+# Every text file keeps its LF line ends on every computer. The messages in scenarios/
+# are compared byte for byte, and CRLF would make them longer.
+* text=auto eol=lf
+*.pcapng binary
