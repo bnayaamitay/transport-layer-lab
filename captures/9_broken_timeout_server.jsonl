@@ -1,0 +1,14 @@
+{"time": 1798623638.770365, "event": "START", "listening_on": "127.0.0.1:5560", "maximum_msg_size": 20, "dynamic_message_size": false, "timeout": 1.0, "drop": "DATA 1", "log": "captures\\9_broken_timeout_server.jsonl"}
+{"time": 1798623640.211871, "event": "RECEIVED", "type": "SYN", "conn": 32290, "client": "127.0.0.1:61405", "attempt": 1}
+{"time": 1798623640.211957, "event": "SEND", "type": "SYN/ACK", "conn": 32290, "attempt": 1, "max_msg_size": 20, "rwnd": 64}
+{"time": 1798623640.212397, "event": "RECEIVED", "type": "ACK", "conn": 32290, "ack": -1}
+{"time": 1798623640.212422, "event": "CONNECTED", "conn": 32290, "client": "127.0.0.1:61405", "by": "ACK"}
+{"time": 1798623640.279238, "event": "RECEIVED", "type": "DATA", "conn": 32290, "seq": 0, "attempt": 1, "len": 20, "status": "in order"}
+{"time": 1798623640.279301, "event": "SEND", "type": "ACK", "conn": 32290, "ack": 0}
+{"time": 1798623640.32945, "event": "RECEIVED", "type": "DATA", "conn": 32290, "seq": 2, "attempt": 1, "len": 20, "status": "after a gap"}
+{"time": 1798623640.329514, "event": "SEND", "type": "ACK", "conn": 32290, "ack": 0}
+{"time": 1798623641.340412, "event": "RECEIVED", "type": "DATA", "conn": 32290, "seq": 3, "attempt": 1, "len": 20, "status": "after a gap"}
+{"time": 1798623641.340524, "event": "SEND", "type": "ACK", "conn": 32290, "ack": 0}
+{"time": 1798623643.31276, "event": "RECEIVED", "type": "FIN", "conn": 32290, "attempt": 1, "segments": 4, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}
+{"time": 1798623643.313287, "event": "SEND", "type": "FIN/ACK", "conn": 32290, "ok": false, "bytes": 20, "sha256": "b93d2bbd262b03b33d010e9cc932c5d36f6e13d1b4b8466d703852f1fcef0818"}
+{"time": 1798623643.314184, "event": "END", "conn": 32290, "ok": false, "bytes": 20, "sha256": "b93d2bbd262b03b33d010e9cc932c5d36f6e13d1b4b8466d703852f1fcef0818", "saved_to": null, "preview": "M0 is the beginning,"}

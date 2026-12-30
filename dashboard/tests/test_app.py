@@ -64,6 +64,14 @@ def test_a_warning_shows_its_evidence_at_once():
     assert "SYN" in " ".join(evidence[0]["what"])
 
 
+def test_a_failed_check_shows_the_frames_that_broke_the_rule():
+    app = open_app("transport", "8_broken_window.pcapng")
+    assert "FAIL" in shown(app) and "8 of 9 passed" in shown(app)
+    evidence = next(table.value for table in app.dataframe if "what" in table.value
+                    and "the limit is" in " ".join(table.value["what"]))
+    assert evidence["frame"].notna().all()
+
+
 def test_the_table_of_messages():
     app = open_app("transport")
     table = app.dataframe[-1].value

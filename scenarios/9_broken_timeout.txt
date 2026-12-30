@@ -1,0 +1,13 @@
+# The same settings as 5_small_window.txt, but the client has a bug on purpose: after a
+# timeout it moves on, instead of sending the lost segment again (broken_client.py).
+# M1 never reaches the server, so the message is not complete.
+message:"./message_80_bytes.txt"
+maximum_msg_size:20
+window_size:2
+timeout:1
+dynamic message size:False
+cc:cubic
+loss_prob:0
+delay_ms:50
+seed:1
+drop:DATA 1

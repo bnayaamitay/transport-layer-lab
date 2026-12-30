@@ -48,7 +48,32 @@ def test_what_the_checks_say_about_the_small_window_scenario():
 
 
 # ---------------------------------------------------------------------------
-# Broken runs: every change must be noticed by the right check
+# A client with a real bug: recordings of broken_client.py, and nothing was changed in them
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("name, broken", [
+    ("8_broken_window", {"Window"}),
+    # "Window" too: the client moved its window without an ACK, so M3 left too early
+    ("9_broken_timeout", {"Sequence numbers", "Window", "Timeout → retransmission", "Content"})])
+def test_a_client_with_a_bug_is_noticed(name, broken):
+    failed = {check.name for check in checks.run_checks(real_run(name)) if check.status == FAIL}
+    assert failed == broken
+
+
+def test_the_evidence_points_to_the_segment_that_broke_the_window():
+    """The congestion window is 2 at the start, so M2, the third segment, is the first mistake."""
+    run = real_run("8_broken_window")
+    first = result(run, "Window").evidence[0]
+    assert "M2: 3 in flight, the limit is 2" in first["what"]
+    assert run.raw[first["frame"]]["seq"] == 2
+
+
+def test_the_evidence_names_the_timeout_that_was_ignored():
+    first = result(real_run("9_broken_timeout"), "Timeout → retransmission").evidence[0]
+    assert first["what"] == "M1: timeout, but it was not sent again"
+
+
+# ---------------------------------------------------------------------------
+# Changed runs: every change must be noticed by the right check
 # ---------------------------------------------------------------------------
 def find_frame(name, msg_type, number):
     """The frame of the n-th message of a type (from 0) in a recorded scenario."""
@@ -104,9 +129,9 @@ def test_a_capture_that_starts_in_the_middle():
 
 
 def test_a_sequence_number_that_was_skipped():
-    """M1 comes again in frame 8. Without this frame M1 never appears."""
+    """M1 comes again in frame 8. Without it M1 never appears, and FIN (frame 12) shows that it should."""
     check = result(real_run("5_small_window", without_frame(8)), "Sequence numbers")
-    assert check.status == FAIL
+    assert check.status == FAIL and frames(check) == [12]
     assert "M1" in check.evidence[0]["what"]
 
 
@@ -186,6 +211,16 @@ def test_a_change_of_the_window_that_is_not_in_the_log():
                             change_client_log=change_events("WINDOW", remove_the_fifth)),
                    "Congestion window")
     assert check.status == FAIL
+
+
+@pytest.mark.parametrize("name, words, not_words", [
+    ("9_broken_timeout", "did not change", "cut"),            # window_size 2 is the start window
+    ("1_no_loss", "growth", "cut"),
+    ("5_small_window", "1 cut to 1 after a timeout", "0 cuts")])
+def test_the_congestion_window_in_words(name, words, not_words):
+    """Only what happened is mentioned, so nobody has to read about 0 cuts."""
+    explanation = result(real_run(name), "Congestion window").explanation
+    assert words in explanation and not_words not in explanation
 
 
 @pytest.mark.parametrize("name, cause", [("3_cubic", "loss"), ("3_cubic", "timeout"),
