@@ -23,7 +23,7 @@ from plotly.subplots import make_subplots
 
 import transport
 from charts import BASE_LAYOUT, COLOR_MAIN
-from transport import ACK, DATA, Run
+from transport import ACK, DATA, FIN, Run
 
 COLOR_DATA = COLOR_MAIN             # blue
 COLOR_AGAIN = "#0A8A5F"             # green: the message that repairs a loss
@@ -35,7 +35,7 @@ ALGORITHM_COLORS = {"CUBIC": COLOR_MAIN, "Compound TCP": "#E8590C", "unknown alg
 WASH = {"Compound TCP": "rgba(232, 89, 12, .14)"}       # the area of cwnd inside the window
 
 LEGEND = dict(orientation="h", yanchor="bottom", y=1.0, x=0)
-MARGIN = dict(l=10, r=10, t=84, b=10)                   # room for the title and the legend above
+MARGIN = {**BASE_LAYOUT["margin"], "t": 84}             # room for the title and the legend above
 
 
 def _layout(**changes) -> dict:
@@ -172,6 +172,12 @@ def ladder(table: pd.DataFrame) -> go.Figure:
 # One run over time
 # ---------------------------------------------------------------------------
 
+def _time_axis(*runs: Run) -> dict:
+    """The same time axis for every chart of a run, so that they can be read from top to bottom."""
+    end = max(0.001, *(float(run.messages["time"].max()) for run in runs))
+    return dict(title="Seconds", range=[-0.01 * end, 1.02 * end])
+
+
 def segments_over_time(run: Run) -> go.Figure:
     """
     The number of every segment against the time it was seen.
@@ -209,7 +215,7 @@ def segments_over_time(run: Run) -> go.Figure:
             marker=dict(color=color, symbol=symbol, size=5 if crowded else 9,
                         line=dict(color="white", width=0 if crowded else 1)),
             hovertemplate=f"{name} M%{{y}}<br>%{{x:.3f}} s · %{{customdata}}<extra></extra>")
-    fig.update_layout(title="Segments over time", xaxis_title="Seconds",
+    fig.update_layout(title="Segments over time", xaxis=_time_axis(run),
                       yaxis_title="Segment number", **_layout(height=420))
     return fig
 
@@ -226,8 +232,8 @@ def _add_window(fig: go.Figure, run: Run, name: str, color: str, legend: bool = 
         place: row / col in a figure with panels.
     """
     changes = transport.window_changes(run)
-    acks = transport.events(run, "RECEIVED", status="new")
-    end = max(changes["time"].iloc[-1], acks[-1]["time"] - run.start if acks else 0)
+    fin = run.messages.loc[run.messages["type"] == FIN, "time"]
+    end = max(changes["time"].iloc[-1], fin.min() if len(fin) else run.messages["time"].max())
     closing = pd.concat([changes, changes.iloc[[-1]].assign(time=end)])       # hold the last value
 
     if "dwnd" in changes:
@@ -277,7 +283,7 @@ def window_over_time(run: Run) -> go.Figure | None:
     fig = go.Figure()
     _limit_line(fig, limit, f"largest window allowed: {limit}")
     _add_window(fig, run, name, ALGORITHM_COLORS[name])
-    fig.update_layout(title=f"Congestion window over time: {name}", xaxis_title="Seconds",
+    fig.update_layout(title=f"Congestion window over time: {name}", xaxis=_time_axis(run),
                       yaxis_title="Packets", hovermode="x unified", **_layout(height=380))
     fig.update_yaxes(range=[0, limit * 1.12])
     return fig
@@ -305,7 +311,7 @@ def round_trip_times(run: Run) -> go.Figure | None:
                     size=5 if len(acks) > 150 else 9),
         hovertemplate="M%{customdata}: %{y:.1f} ms<br>%{x:.3f} s<extra></extra>"))
     _limit_line(fig, lowest, f"baseRTT: {lowest:.1f} ms")
-    fig.update_layout(title="Round trip time of every segment", xaxis_title="Seconds",
+    fig.update_layout(title="Round trip time of every segment", xaxis=_time_axis(run),
                       yaxis_title="Milliseconds", showlegend=False, **_layout(height=300))
     return fig
 
@@ -332,14 +338,15 @@ def compare_windows(runs: dict[str, Run]) -> go.Figure:
         The chart.
     """
     fig = make_subplots(rows=len(runs), cols=1, shared_xaxes=True, vertical_spacing=0.12,
-                        subplot_titles=[f"Congestion window over time: {name}" for name in runs])
+                        subplot_titles=[f"<b>Congestion window over time: {name}</b>" for name in runs])
+    fig.update_annotations(x=0, xanchor="left")             # like the titles of the other charts
     limits = [_window_limit(run) for run in runs.values()]
     for number, (name, run) in enumerate(runs.items(), start=1):
         _limit_line(fig, limits[number - 1], f"largest window allowed: {limits[number - 1]}",
                     row=number, col=1)
         _add_window(fig, run, name, _colors(runs)[name], legend=number == 1, row=number, col=1)
     fig.update_yaxes(range=[0, max(limits) * 1.15], title_text="Packets")
-    fig.update_xaxes(title_text="Seconds", row=len(runs), col=1)
+    fig.update_xaxes(**_time_axis(*runs.values()), row=len(runs), col=1)
     fig.update_layout(**_layout(height=620, legend={**LEGEND, "y": 1.07}))
     return fig
 
