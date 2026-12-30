@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+import transport
+from checks import run_checks
 from pcap_analyzer import CaptureAnalysis, stream_timeline
 
 # A light "lite" Gemini model, to keep token usage low.
@@ -36,6 +38,9 @@ REQUEST_TIMEOUT_S = 25
 MAX_TRANSACTIONS_IN_CONTEXT = 150
 MAX_STREAM_PACKETS_IN_CONTEXT = 120
 MAX_TLS_STREAMS_IN_CONTEXT = 40
+MAX_RUNS_IN_CONTEXT = 3
+MAX_RUN_EVENTS_IN_CONTEXT = 100
+MAX_CHECK_EVIDENCE_IN_CONTEXT = 10
 TIMESTAMP_TOLERANCE_S = 0.002   # allowed difference when checking a cited timestamp
 
 SYSTEM_PROMPT = """You are a network-traffic analyst helping someone understand a packet capture.
@@ -56,6 +61,10 @@ RULES:
 6. If the context does not contain enough information, say so clearly and set confidence to "low".
 7. Answer in the same language as the question (Hebrew question -> Hebrew answer).
    Keep technical terms (HTTP, frame, TCP, status code) in English.
+8. "reliable_udp_runs", if it is there, is a transfer with our own reliable protocol over UDP.
+   M5 is the segment with sequence number 5. An event whose frame is null happened inside the
+   program and is known only from its log: a message that was dropped before it reached the
+   network, or a timeout. Mention it with its time, but cite only rows that have a frame.
 
 Return ONLY a JSON object with this exact structure:
 {
@@ -350,7 +359,9 @@ def _summary_for_context(summary: dict) -> dict:
 
 def _tls_streams_for_context(streams: pd.DataFrame) -> list[dict]:
     """The largest TLS (HTTPS) streams, at most MAX_TLS_STREAMS_IN_CONTEXT, with their SNI."""
-    tls = streams[streams["app_protocol"] == "TLS"] if not streams.empty else streams
+    if streams.empty:                       # no TCP at all, for example a capture of our UDP protocol
+        return []
+    tls = streams[streams["app_protocol"] == "TLS"]
     return [
         {"tcp_stream": int(stream["stream"]), "client": stream["client"], "server": stream["server"],
          "sni": stream["sni"], "packets": int(stream["packets"]), "bytes": int(stream["bytes"]),
@@ -358,6 +369,53 @@ def _tls_streams_for_context(streams: pd.DataFrame) -> list[dict]:
         for _, stream in tls.sort_values("bytes", ascending=False)
                             .head(MAX_TLS_STREAMS_IN_CONTEXT).iterrows()
     ]
+
+
+def describe_run(run: transport.Run, capture_start: float) -> dict:
+    """
+    One connection of our reliable UDP protocol (V3), as the Transport tab shows it.
+
+    Args:
+        run: the connection.
+        capture_start: epoch time of the first packet, because the model counts from there.
+    Returns:
+        The settings and the numbers of the run, the answers of the automatic checks with
+        their evidence, and the events: every loss, timeout and retransmission, and every
+        other mark (duplicate ACK, gap) if there is room for all of them.
+    """
+    offset = run.start - capture_start
+    frame_times = dict(zip(run.messages["frame"], run.messages["time"]))
+
+    def row(frame, time: float, what: str, **more) -> dict:
+        """
+        One frame, or one log event without a frame. A frame always has its own time. (The
+        log knows when a message was sent, and the frame is there only after the delay.)
+        """
+        frame = None if frame is None or pd.isna(frame) else int(frame)
+        seconds = frame_times.get(frame, time) + offset
+        return {"frame": frame, "time_s": round(float(seconds), 6), "what": what, **more}
+
+    timeline = transport.timeline(run)
+    marked = timeline[timeline["marks"] != ""]
+    if len(marked) > MAX_RUN_EVENTS_IN_CONTEXT:
+        # Every loss causes many duplicate ACKs and gaps. In a long run only the losses, the
+        # timeouts and the retransmissions stay.
+        marked = marked[(marked["source"] == "log") | marked["marks"].str.contains(transport.RETRANSMISSION)]
+    return {
+        "client": run.client, "server": run.server, "connection": run.conn,
+        "congestion_control": transport.algorithm(run),
+        "settings": transport.conditions(run),
+        "numbers": {name: round(value, 3) if isinstance(value, float) else value
+                    for name, value in transport.summary(run).items()},
+        "checks": [{"name": check.name, "status": check.status, "explanation": check.explanation,
+                    "evidence": [row(seen["frame"], seen["time"], seen["what"])
+                                 for seen in check.evidence[:MAX_CHECK_EVIDENCE_IN_CONTEXT]]}
+                   for check in run_checks(run)],
+        "events_truncated": len(marked) > MAX_RUN_EVENTS_IN_CONTEXT,
+        "events": [row(event.frame, event.time, event.marks, type=event.type,
+                       segment=None if pd.isna(event.seq) else f"M{event.seq}")
+                   for event in marked.head(MAX_RUN_EVENTS_IN_CONTEXT).itertuples()],
+    }
 
 
 def build_context(analysis: CaptureAnalysis, selected_stream: int | None = None,
@@ -372,7 +430,7 @@ def build_context(analysis: CaptureAnalysis, selected_stream: int | None = None,
     Returns:
         The JSON-ready context: the capture summary, HTTP transactions (at most
         MAX_TRANSACTIONS_IN_CONTEXT), TLS streams, and optionally
-        precomputed_facts and selected_stream.
+        precomputed_facts, selected_stream and reliable_udp_runs.
     """
     transactions = analysis.transactions
     context = {
@@ -386,6 +444,9 @@ def build_context(analysis: CaptureAnalysis, selected_stream: int | None = None,
         context["precomputed_facts"] = compute_facts(analysis)
     if selected_stream is not None:
         context["selected_stream"] = describe_stream(analysis, selected_stream)
+    if analysis.runs:
+        start = analysis.packets["time"].iloc[0]
+        context["reliable_udp_runs"] = [describe_run(run, start) for run in analysis.runs[:MAX_RUNS_IN_CONTEXT]]
     return context
 
 
