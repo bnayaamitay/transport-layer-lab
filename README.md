@@ -18,6 +18,20 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+## Running
+
+```bash
+python server.py --config input_config.txt      # in one terminal
+python client.py --config input_config.txt      # in another one
+```
+
+`python record.py` runs all the scenarios of the folder `scenarios/` and records them with Wireshark's
+dumpcap. The captures and the logs are in `captures/`.
+
+```bash
+streamlit run dashboard/app.py
+```
+
 ## Tests
 
 ```bash
