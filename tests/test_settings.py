@@ -96,6 +96,11 @@ def test_the_drop_list_as_text():
     assert settings.drop_to_text(()) == "none"
 
 
+def test_the_word_that_is_shown_for_an_empty_drop_list_can_be_typed():
+    assert settings.parse_setting("drop", "none") == ()
+    assert settings.parse_setting("drop", " None ") == ()
+
+
 def test_missing_input_file():
     with pytest.raises(BadSetting, match="no_such_file.txt"):
         settings.read_input_file("no_such_file.txt")
