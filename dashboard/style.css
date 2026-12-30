@@ -72,7 +72,7 @@ h2, h3, h4 { font-weight: 650 !important; letter-spacing: -.02em; }
 [data-testid="stMetric"] { padding: 16px 18px; transition: transform .2s var(--ease); }
 [data-testid="stMetric"]:hover { transform: translateY(-2px); }
 [data-testid="stMetricLabel"] p { font-size: 13px; color: var(--ink-2); font-weight: 500; }
-[data-testid="stMetricValue"] { font-weight: 650; letter-spacing: -.02em; font-size: 1.75rem; }
+[data-testid="stMetricValue"] { font-weight: 650; letter-spacing: -.02em; font-size: 1.35rem; }
 [data-testid="stPlotlyChart"] { padding: 10px 12px; overflow: hidden; }
 [data-testid="stDataFrame"] {
   border-radius: var(--r-md); overflow: hidden;
@@ -128,7 +128,7 @@ h2, h3, h4 { font-weight: 650 !important; letter-spacing: -.02em; }
 .st-key-page {
   position: fixed; z-index: 999990; left: 50%; transform: translateX(-50%);
   bottom: calc(14px + env(safe-area-inset-bottom));
-  width: min(calc(100% - 28px), 580px) !important;
+  width: min(calc(100% - 28px), 760px) !important;
 }
 /* on a wide screen the sidebar sits beside the page: centre the bar over the page, not the window */
 @media (min-width: 768px) {

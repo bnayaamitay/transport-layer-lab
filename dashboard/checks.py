@@ -371,7 +371,8 @@ def _timeouts(run: Run) -> Answer:
 
     text = "No timer ran out in this run."
     if proof:
-        text = f"{_count(len(proof), 'timeout')}, and each one led to a retransmission of the same message."
+        text = (f"{_count(len(proof), 'timeout')}, and {'it' if len(proof) == 1 else 'each one'} led to a "
+                "retransmission of the same message.")
     errors = transport.events(run, "ERROR")
     if errors:
         return WARNING, f"{text} In the end the client gave up.", [
@@ -517,7 +518,7 @@ def _log_and_capture(run: Run) -> Answer:
     if problems:
         return FAIL, "The log and the capture do not tell the same story.", problems
     text = f"Each of the {_count(len(sent), 'DATA message')} that the log sent is in the capture"
-    text += f", and none of the {len(dropped)} that it dropped." if dropped else "; nothing was dropped."
+    text += f", and nothing that it dropped ({len(dropped)}) is there." if dropped else "; nothing was dropped."
     difference = transport.clock_difference_ms(run)
     if difference is not None:
         text += f" The two clocks agree to {abs(difference):.1f} ms."

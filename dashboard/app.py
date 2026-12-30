@@ -1,13 +1,15 @@
 """
-app.py - PCAP Dashboard V2 (Streamlit)
+app.py - PCAP Dashboard V3 (Streamlit)
 =====================================
 Run with:   streamlit run app.py
 
 Layout
 ------
 Sidebar  : choose a capture (from the captures/ folder or upload), AI settings.
-Tab bar  : Overview | Packets | HTTP Transactions | TCP Streams | Flows | Ask AI | Exposure Report
+Tab bar  : Overview | Packets | HTTP Transactions | TCP Streams | Flows | Transport | Compare |
+           Ask AI | Exposure Report
            (Flows = V2: general traffic analysis, flows.py + features.py)
+           (Transport, Compare = V3: our reliable UDP protocol, transport_pages.py)
            (a floating iOS-style bar at the bottom; only the open tab is drawn)
 Look     : style.css (Apple-style glass) + .streamlit/config.toml (theme colours)
 
@@ -19,7 +21,6 @@ one show_..._page function.
 from __future__ import annotations
 
 import re
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -33,11 +34,11 @@ from ai_assistant import (DEFAULT_MODEL, AiAnswer, ask_gemini, build_context, de
                           get_api_key, mask_personal_data, verify_evidence)
 from features import EXTRA_FEATURES, WINDOW, basic_features, extra_features, first_packets
 from flows import find_flows, flow_payload, packets_of_flow
-from pcap_analyzer import CaptureAnalysis, analyze_pcap, stream_timeline
+from loading import CAPTURE_SUFFIXES, capture_files, load_from_bytes, load_from_path, version_of
+from pcap_analyzer import CaptureAnalysis, stream_timeline
+from transport_pages import show_compare_page, show_transport_page
 
 load_dotenv(override=True)      # reads GEMINI_API_KEY from .env (re-read on every rerun)
-CAPTURES_DIR = Path(__file__).parent / "captures"
-CAPTURE_SUFFIXES = (".pcap", ".pcapng", ".cap")
 
 st.set_page_config(page_title="PCAP Dashboard", page_icon="📡", layout="wide")
 
@@ -61,6 +62,12 @@ PAGES = {
     "flows": ("Flows", "Flows",
               '<circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/>'
               '<path d="M8.5 5.5H15a3.5 3.5 0 0 1 0 7H9a3.5 3.5 0 0 0 0 7h6.5"/>'),
+    "transport": ("Transport", "Reliable UDP",
+                  '<path d="M5 3v18M19 3v18"/><path d="M5 6l13.5 3m-3-2.5 3 2.5-3.6 1.2"/>'
+                  '<path d="M19 14L5.5 17m3-2.5-3 2.5 3.6 1.2"/>'),
+    "compare": ("Compare", "Compare two runs",
+                '<path d="M3.5 20.5h17M3.5 3.5v17"/><path d="M6.5 16l4-8 3 5 5.5-7"/>'
+                '<path d="M6.5 17.5h12.5" stroke-dasharray="2 2.5"/>'),
     "ai": ("Ask AI", "Ask AI",
            '<path d="M11 3.5l1.8 4.7 4.7 1.8-4.7 1.8L11 16.5l-1.8-4.7L4.5 10l4.7-1.8Z"/>'
            '<path d="M18 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/>'),
@@ -102,45 +109,6 @@ def inject_style() -> None:
 # ---------------------------------------------------------------------------
 # Loading (cached, so switching tabs does not re-parse the file)
 # ---------------------------------------------------------------------------
-
-@st.cache_data(show_spinner="Parsing capture…")
-def load_from_path(path: str, _mtime: float) -> CaptureAnalysis:
-    """
-    Analyse a capture file from disk.
-
-    Args:
-        path: the file.
-        _mtime: its modification time; it is part of the cache key, so the
-            cache refreshes when the file changes.
-    Returns:
-        The analysed capture.
-    """
-    return analyze_pcap(path)
-
-
-@st.cache_data(show_spinner="Parsing uploaded capture…")
-def load_from_bytes(data: bytes, name: str) -> CaptureAnalysis:
-    """
-    Analyse an uploaded capture (it is written to a temporary file first).
-
-    Args:
-        data: the bytes of the uploaded file.
-        name: its original file name.
-    Returns:
-        The analysed capture, named after the uploaded file.
-    """
-    suffix = Path(name).suffix or ".pcap"
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(data)
-        tmp_path = tmp.name
-    try:
-        analysis = analyze_pcap(tmp_path)
-    finally:
-        Path(tmp_path).unlink(missing_ok=True)
-    analysis.file_name = name
-    analysis.summary["file"] = name
-    return analysis
-
 
 @st.cache_data(show_spinner="Splitting into flows…")
 def load_flows(_analysis: CaptureAnalysis, cache_key: tuple) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -190,7 +158,7 @@ class AiSettings:
 
 def choose_capture() -> CaptureAnalysis | None:
     """
-    The "Capture file" part of the sidebar: pick a file from captures/ or upload one.
+    The "Capture file" part of the sidebar: pick a recorded file, or upload one with its logs.
 
     Returns:
         The analysed capture, or None if no file was chosen or it could not be read.
@@ -199,16 +167,19 @@ def choose_capture() -> CaptureAnalysis | None:
     source = st.radio("Source", ["captures/ folder", "Upload a file"], horizontal=True)
     try:
         if source == "captures/ folder":
-            files = sorted(path for path in CAPTURES_DIR.glob("*")
-                           if path.suffix.lower() in CAPTURE_SUFFIXES)
+            files = capture_files()
             if not files:
                 st.info("No .pcap / .pcapng files in the captures/ folder.")
                 return None
-            chosen = st.selectbox("Choose a capture", files, format_func=lambda path: path.name)
-            return load_from_path(str(chosen), chosen.stat().st_mtime)
-        uploaded = st.file_uploader("PCAP / PCAPNG", type=["pcap", "pcapng", "cap"])
-        if uploaded is not None:
-            return load_from_bytes(uploaded.getvalue(), uploaded.name)
+            chosen = st.selectbox("Choose a capture", files, format_func=lambda path: path.name,
+                                  key="capture")
+            return load_from_path(*version_of(chosen))
+        uploaded = st.file_uploader("A capture (PCAP / PCAPNG), and its .jsonl logs if there are any",
+                                    type=["pcap", "pcapng", "cap", "jsonl"], accept_multiple_files=True)
+        captures = [file for file in uploaded if Path(file.name).suffix.lower() in CAPTURE_SUFFIXES]
+        if captures:
+            logs = [file.getvalue() for file in uploaded if file not in captures]
+            return load_from_bytes(captures[0].getvalue(), captures[0].name, logs)
     except Exception as exc:                     # corrupt / unsupported file
         st.error(f"Could not read the capture: {exc}")
     return None
@@ -268,8 +239,13 @@ def show_header(analysis: CaptureAnalysis) -> None:
     columns[0].metric("Packets", f"{summary['packet_count']:,}")
     columns[1].metric("Duration", f"{summary['duration_s']:.3f} s")
     columns[2].metric("Total size", format_bytes(summary["total_bytes"]))
-    columns[3].metric("TCP streams", summary["tcp_streams"])
-    columns[4].metric("HTTP transactions", summary["http_transactions"])
+    if analysis.runs:                       # a capture of our protocol has no TCP and no HTTP
+        types = [message.type for message in analysis.udp_messages.values()]
+        columns[3].metric("RUDP messages", f"{len(types):,}")
+        columns[4].metric("DATA messages", f"{types.count('DATA'):,}")
+    else:
+        columns[3].metric("TCP streams", summary["tcp_streams"])
+        columns[4].metric("HTTP transactions", summary["http_transactions"])
     columns[5].metric("Protocols", len(summary["protocols"]))
     st.caption(f"**Start:** {summary['start']}  ·  **End:** {summary['end']}  (local time)")
 
@@ -726,7 +702,7 @@ def show_flows_page(analysis: CaptureAnalysis) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Tab 6 - Ask AI
+# Tab 8 - Ask AI   (tabs 6 and 7, Transport and Compare, are in transport_pages.py)
 # ---------------------------------------------------------------------------
 
 HEBREW_LETTER = re.compile(r"[֐-׿]")
@@ -898,7 +874,7 @@ def show_ai_page(analysis: CaptureAnalysis, settings: AiSettings) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Tab 7 - Exposure report (creative feature)
+# Tab 9 - Exposure report (creative feature)
 # ---------------------------------------------------------------------------
 
 def exposed_in_clear_text(transactions: pd.DataFrame) -> list[dict]:
@@ -967,7 +943,7 @@ def show_exposure_page(analysis: CaptureAnalysis) -> None:
     streams, transactions = analysis.streams, analysis.transactions
     st.markdown("#### What could an eavesdropper on this network learn?")
     st.caption("Compares what is readable in clear-text HTTP with what is still visible "
-               "in encrypted HTTPS traffic (the topic of parts 19–22).")
+               "in encrypted HTTPS traffic.")
 
     http_streams = (set(streams.loc[streams["app_protocol"] == "HTTP", "stream"])
                     if not streams.empty else set())
@@ -999,6 +975,8 @@ PAGE_VIEWS = {
     "http": show_http_page,
     "tcp": show_tcp_page,
     "flows": show_flows_page,
+    "transport": show_transport_page,
+    "compare": lambda _analysis: show_compare_page(),       # it chooses its own two captures
     "exposure": show_exposure_page,
 }
 

@@ -131,8 +131,10 @@ class CaptureAnalysis:
     # V2: the reassembled bytes of every TCP direction, for application-layer flow features.
     # tcp_data[stream][(ip, port) of the sender] = (data, chunks), as returned by reassemble().
     tcp_data: dict[int, dict[Endpoint, tuple[bytes, list]]] = field(default_factory=dict)
-    # V3: frame -> message, for the UDP packets that carry our reliable protocol.
+    # V3: frame -> message, for the UDP packets that carry our reliable protocol, and the
+    # connections that they build together with the logs (filled by loading.py).
     udp_messages: dict[int, transport.Message] = field(default_factory=dict)
+    runs: list[transport.Run] = field(default_factory=list)
 
 
 @dataclass

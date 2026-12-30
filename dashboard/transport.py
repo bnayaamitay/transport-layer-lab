@@ -324,6 +324,12 @@ def read_log(text: str) -> list[dict]:
     return events
 
 
+def log_paths(capture: Path) -> tuple[Path, Path]:
+    """3_cubic.pcapng -> 3_cubic_client.jsonl and 3_cubic_server.jsonl, whether they exist or not."""
+    return (capture.with_name(f"{capture.stem}_client.jsonl"),
+            capture.with_name(f"{capture.stem}_server.jsonl"))
+
+
 def logs_next_to(capture: Path) -> tuple[list[dict], list[dict]]:
     """
     Read the logs that were saved with a capture.
@@ -331,14 +337,11 @@ def logs_next_to(capture: Path) -> tuple[list[dict], list[dict]]:
     Args:
         capture: e.g. captures/3_cubic.pcapng.
     Returns:
-        (client log, server log) from 3_cubic_client.jsonl and 3_cubic_server.jsonl.
-        A log that does not exist is an empty list.
+        (client log, server log). A log that does not exist is an empty list.
     """
-    logs = []
-    for program in ("client", "server"):
-        path = capture.with_name(f"{capture.stem}_{program}.jsonl")
-        logs.append(read_log(path.read_text(encoding="utf-8")) if path.exists() else [])
-    return logs[0], logs[1]
+    client, server = (read_log(path.read_text(encoding="utf-8")) if path.exists() else []
+                      for path in log_paths(capture))
+    return client, server
 
 
 def sort_logs(logs: list[list[dict]]) -> tuple[list[dict], list[dict]]:
@@ -529,20 +532,42 @@ def progress(run: Run) -> pd.DataFrame:
     return pd.DataFrame(points, columns=["time", "bytes"])
 
 
-def _average_window(changes: pd.DataFrame, end: float) -> float | None:
+def lost_transmissions(run: Run) -> list[int]:
     """
-    The mean window, where every value counts for as long as it lasted.
+    Which of the DATA messages that the client sent were dropped, by their order.
+
+    The emulated network draws one random number for every DATA message, so with the same
+    loss_prob and seed the same positions are lost, also when the messages are different.
+
+    Args:
+        run: the connection.
+    Returns:
+        Positions, counted from 1. Empty without a log.
+    """
+    dropped = {identity(entry) for entry in events(run, "DROPPED", type=DATA)}
+    return [position for position, entry in enumerate(events(run, "SEND", type=DATA), start=1)
+            if identity(entry) in dropped]
+
+
+SMALL_WINDOW = 4        # below it, a loss cannot be followed by three duplicate ACKs
+
+
+def _window_use(changes: pd.DataFrame, end: float) -> tuple[float | None, float | None]:
+    """
+    How the window was used, where every value counts for as long as it lasted.
 
     Args:
         changes: what window_changes() returned.
         end: when the last value ended.
     Returns:
-        Packets, or None if there was no time at all.
+        (the mean window in packets, the part of the time below SMALL_WINDOW packets),
+        or (None, None) if there was no time at all.
     """
     if changes.empty or end <= changes["time"].iloc[0]:
-        return None
+        return None, None
     lasted = (changes["time"].shift(-1).fillna(end) - changes["time"]).clip(lower=0)
-    return float((changes["new"] * lasted).sum() / lasted.sum())
+    return (float((changes["new"] * lasted).sum() / lasted.sum()),
+            float(lasted[changes["new"] < SMALL_WINDOW].sum() / lasted.sum()))
 
 
 def summary(run: Run) -> dict:
@@ -556,8 +581,9 @@ def summary(run: Run) -> dict:
             capture_kbps and capture_retransmissions.
         From the END event of the log: seconds, throughput_kbps, retransmissions,
             timeouts, dropped.
-        Calculated from the other events of the log: average_window, largest_window,
-            min_rtt_ms, median_rtt_ms.
+        Calculated from the other events of the log: loss_cuts (of the window, after three
+            duplicate ACKs), waiting_seconds (the timers that ran out), average_window,
+            largest_window, small_window_share, min_rtt_ms, median_rtt_ms.
         None = this source is missing.
     """
     rows = run.messages
@@ -572,6 +598,7 @@ def summary(run: Run) -> dict:
     end = next(iter(events(run, "END")), {})
     changes = window_changes(run)
     new_acks = events(run, "RECEIVED", status="new")
+    average, small = _window_use(changes, new_acks[-1]["time"] - run.start) if new_acks else (None, None)
     round_trips = [entry["rtt_ms"] for entry in new_acks if entry["rtt_ms"] is not None]
     return {
         "capture_seconds": seconds, "capture_kbps": kbps,
@@ -579,7 +606,10 @@ def summary(run: Run) -> dict:
         "capture_retransmissions": len(data.loc[data["attempt"] > 1, ["seq", "attempt"]].drop_duplicates()),
         **{name: end.get(name) for name in ("seconds", "throughput_kbps", "retransmissions",
                                             "timeouts", "dropped")},
-        "average_window": _average_window(changes, new_acks[-1]["time"] - run.start) if new_acks else None,
+        "loss_cuts": len(events(run, "WINDOW", cause="loss")) if run.client_log else None,
+        "waiting_seconds": (sum(entry["timeout_s"] for entry in events(run, "TIMEOUT", type=DATA))
+                            if run.client_log else None),
+        "average_window": average, "small_window_share": small,
         "largest_window": None if changes.empty else float(changes["new"].max()),
         "min_rtt_ms": min(round_trips, default=None),
         "median_rtt_ms": statistics.median(round_trips) if round_trips else None,
