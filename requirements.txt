@@ -1,7 +1,7 @@
 # The protocol itself (client.py, server.py) uses only the standard library.
 # These are for the dashboard and the tests.
 scapy>=2.6
-streamlit>=1.40
+streamlit>=1.56
 plotly>=5.20
 pandas>=2.2
 google-genai>=1.0
