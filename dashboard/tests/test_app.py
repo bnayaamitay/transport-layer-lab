@@ -7,7 +7,8 @@ tests read what it shows.
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from helpers import ROOT, capture_path
+from helpers import ROOT, capture_path, real_run
+import transport
 
 
 def open_app(page, capture="5_small_window.pcapng"):
@@ -86,11 +87,14 @@ def test_the_table_of_messages():
 
 def test_a_long_run_can_be_read_from_every_event():
     app = open_app("transport", "2_controlled_loss.pcapng")
-    places = app.selectbox(key="ladder_start").options
-    assert places[0] == "the beginning"
-    assert any("DATA M5" in place or "M5" in place for place in places)
-    app.selectbox(key="ladder_start").select_index(len(places) - 1).run()
+    places = app.selectbox(key="ladder_start")
+    assert places.options[0] == "the beginning"
+    assert any("M5 dropped" in place for place in places.options)
+    assert "the timer of M12 ran out" in places.options[-1]
+    rows = transport.timeline(real_run("2_controlled_loss"))
+    places.set_value(int(rows.index[rows["source"] == "log"][-1])).run()
     assert not app.exception
+    assert app.selectbox(key="ladder_start").index == len(places.options) - 1
 
 
 def test_a_capture_without_our_protocol():
