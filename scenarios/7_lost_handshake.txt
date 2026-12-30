@@ -1,0 +1,11 @@
+# Every message of the handshake and of the closing is lost once.
+message:"./message_80_bytes.txt"
+maximum_msg_size:20
+window_size:4
+timeout:1
+dynamic message size:False
+cc:cubic
+loss_prob:0
+delay_ms:50
+seed:1
+drop:SYN, SYN/ACK, ACK, FIN, FIN/ACK

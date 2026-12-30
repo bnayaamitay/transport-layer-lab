@@ -1,0 +1,22 @@
+{"time": 1798621810.898628, "event": "START", "listening_on": "127.0.0.1:5560", "maximum_msg_size": 20, "dynamic_message_size": false, "timeout": 1.0, "drop": "SYN, SYN/ACK, ACK, FIN, FIN/ACK", "log": "captures\\7_lost_handshake_server.jsonl"}
+{"time": 1798621813.417656, "event": "RECEIVED", "type": "SYN", "conn": 27054, "client": "127.0.0.1:53501", "attempt": 2}
+{"time": 1798621813.417737, "event": "DROPPED", "type": "SYN/ACK", "conn": 27054, "cause": "controlled loss", "attempt": 1, "max_msg_size": 20, "rwnd": 64}
+{"time": 1798621814.422313, "event": "TIMEOUT", "type": "SYN/ACK", "conn": 27054, "timeout_s": 1.0}
+{"time": 1798621814.422413, "event": "SEND", "type": "SYN/ACK", "conn": 27054, "attempt": 2, "max_msg_size": 20, "rwnd": 64}
+{"time": 1798621814.422773, "event": "RECEIVED", "type": "SYN", "conn": 27054, "client": "127.0.0.1:53501", "attempt": 3}
+{"time": 1798621814.422814, "event": "SEND", "type": "SYN/ACK", "conn": 27054, "attempt": 3, "max_msg_size": 20, "rwnd": 64}
+{"time": 1798621814.424467, "event": "RECEIVED", "type": "ACK", "conn": 27054, "ack": -1}
+{"time": 1798621814.424513, "event": "CONNECTED", "conn": 27054, "client": "127.0.0.1:53501", "by": "ACK"}
+{"time": 1798621814.481725, "event": "RECEIVED", "type": "DATA", "conn": 27054, "seq": 0, "attempt": 1, "len": 20, "status": "in order"}
+{"time": 1798621814.481819, "event": "SEND", "type": "ACK", "conn": 27054, "ack": 0}
+{"time": 1798621814.482098, "event": "RECEIVED", "type": "DATA", "conn": 27054, "seq": 1, "attempt": 1, "len": 20, "status": "in order"}
+{"time": 1798621814.482141, "event": "SEND", "type": "ACK", "conn": 27054, "ack": 1}
+{"time": 1798621814.531651, "event": "RECEIVED", "type": "DATA", "conn": 27054, "seq": 2, "attempt": 1, "len": 20, "status": "in order"}
+{"time": 1798621814.531738, "event": "SEND", "type": "ACK", "conn": 27054, "ack": 2}
+{"time": 1798621814.538268, "event": "RECEIVED", "type": "DATA", "conn": 27054, "seq": 3, "attempt": 1, "len": 20, "status": "in order"}
+{"time": 1798621814.538327, "event": "SEND", "type": "ACK", "conn": 27054, "ack": 3}
+{"time": 1798621815.554506, "event": "RECEIVED", "type": "FIN", "conn": 27054, "attempt": 2, "segments": 4, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}
+{"time": 1798621815.560264, "event": "DROPPED", "type": "FIN/ACK", "conn": 27054, "cause": "controlled loss", "ok": true, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}
+{"time": 1798621815.560632, "event": "END", "conn": 27054, "ok": true, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a", "saved_to": "received/message_27054.txt", "preview": "M0 is the beginning, M1 comes after it, M2 does not wait and..."}
+{"time": 1798621816.568534, "event": "RECEIVED", "type": "FIN", "conn": 27054, "attempt": 3, "segments": 4, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}
+{"time": 1798621816.56864, "event": "SEND", "type": "FIN/ACK", "conn": 27054, "ok": true, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}

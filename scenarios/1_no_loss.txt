@@ -1,0 +1,10 @@
+# A normal run, nothing is lost.
+message:"../input.txt"
+maximum_msg_size:400
+window_size:4
+timeout:5
+dynamic message size:False
+cc:cubic
+loss_prob:0
+delay_ms:50
+seed:1

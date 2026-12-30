@@ -1,0 +1,12 @@
+# The server changes the maximum message size: larger while everything arrives in
+# order, smaller after a loss.
+message:"./message_30_kb.txt"
+maximum_msg_size:400
+window_size:8
+timeout:1
+dynamic message size:True
+cc:cubic
+loss_prob:0
+delay_ms:50
+seed:1
+drop:DATA 20, DATA 45

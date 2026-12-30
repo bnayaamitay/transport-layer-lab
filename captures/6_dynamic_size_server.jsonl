@@ -1,0 +1,179 @@
+{"time": 1798621806.884161, "event": "START", "listening_on": "127.0.0.1:5560", "maximum_msg_size": 400, "dynamic_message_size": true, "timeout": 1.0, "drop": "DATA 20, DATA 45", "log": "captures\\6_dynamic_size_server.jsonl"}
+{"time": 1798621808.284326, "event": "RECEIVED", "type": "SYN", "conn": 87809, "client": "127.0.0.1:53500", "attempt": 1}
+{"time": 1798621808.284434, "event": "SEND", "type": "SYN/ACK", "conn": 87809, "attempt": 1, "max_msg_size": 400, "rwnd": 64}
+{"time": 1798621808.2849, "event": "RECEIVED", "type": "ACK", "conn": 87809, "ack": -1}
+{"time": 1798621808.284926, "event": "CONNECTED", "conn": 87809, "client": "127.0.0.1:53500", "by": "ACK"}
+{"time": 1798621808.34328, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 0, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.343366, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 0, "max_msg_size": 400}
+{"time": 1798621808.343628, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 1, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.343671, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 1, "max_msg_size": 400}
+{"time": 1798621808.393389, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 2, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.393495, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 2, "max_msg_size": 400}
+{"time": 1798621808.400054, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 3, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.40011, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 3, "max_msg_size": 400}
+{"time": 1798621808.400347, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 4, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.400391, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 4, "max_msg_size": 400}
+{"time": 1798621808.40055, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 5, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.400578, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 5, "max_msg_size": 400}
+{"time": 1798621808.434468, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 6, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.434534, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 6, "max_msg_size": 400}
+{"time": 1798621808.449106, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 7, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.449149, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 400, "new": 500, "ack": 7}
+{"time": 1798621808.449163, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 7, "max_msg_size": 500}
+{"time": 1798621808.460313, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 8, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.460357, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 8, "max_msg_size": 500}
+{"time": 1798621808.460501, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 9, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.460521, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 9, "max_msg_size": 500}
+{"time": 1798621808.460678, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 10, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.460692, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 10, "max_msg_size": 500}
+{"time": 1798621808.460897, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 11, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.460924, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 11, "max_msg_size": 500}
+{"time": 1798621808.461102, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 12, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.461146, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 12, "max_msg_size": 500}
+{"time": 1798621808.461323, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 13, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.461353, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 13, "max_msg_size": 500}
+{"time": 1798621808.485719, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 14, "attempt": 1, "len": 400, "status": "in order"}
+{"time": 1798621808.485792, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 14, "max_msg_size": 500}
+{"time": 1798621808.494505, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 15, "attempt": 1, "len": 500, "status": "in order"}
+{"time": 1798621808.494581, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 500, "new": 625, "ack": 15}
+{"time": 1798621808.494615, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 15, "max_msg_size": 625}
+{"time": 1798621808.510332, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 16, "attempt": 1, "len": 500, "status": "in order"}
+{"time": 1798621808.510372, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 16, "max_msg_size": 625}
+{"time": 1798621808.51053, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 17, "attempt": 1, "len": 500, "status": "in order"}
+{"time": 1798621808.510545, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 17, "max_msg_size": 625}
+{"time": 1798621808.512688, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 18, "attempt": 1, "len": 500, "status": "in order"}
+{"time": 1798621808.512707, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 18, "max_msg_size": 625}
+{"time": 1798621808.512785, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 19, "attempt": 1, "len": 500, "status": "in order"}
+{"time": 1798621808.512797, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 625}
+{"time": 1798621808.512852, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 21, "attempt": 1, "len": 500, "status": "after a gap"}
+{"time": 1798621808.512872, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 625, "new": 312, "ack": 19}
+{"time": 1798621808.512882, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 312}
+{"time": 1798621808.540906, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 22, "attempt": 1, "len": 500, "status": "after a gap"}
+{"time": 1798621808.540947, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 312}
+{"time": 1798621808.543998, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 23, "attempt": 1, "len": 625, "status": "after a gap"}
+{"time": 1798621808.544041, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 312}
+{"time": 1798621808.56502, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 24, "attempt": 1, "len": 625, "status": "after a gap"}
+{"time": 1798621808.565126, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 312}
+{"time": 1798621808.565405, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 25, "attempt": 1, "len": 625, "status": "after a gap"}
+{"time": 1798621808.565444, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 312}
+{"time": 1798621808.57008, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 26, "attempt": 1, "len": 625, "status": "after a gap"}
+{"time": 1798621808.570115, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 312}
+{"time": 1798621808.570215, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 27, "attempt": 1, "len": 625, "status": "after a gap"}
+{"time": 1798621808.570229, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 312}
+{"time": 1798621808.589586, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 20, "attempt": 2, "part": 1, "parts": 2, "len": 312, "status": "part"}
+{"time": 1798621808.589616, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 19, "max_msg_size": 312}
+{"time": 1798621808.593339, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 20, "attempt": 2, "part": 2, "parts": 2, "len": 188, "status": "in order"}
+{"time": 1798621808.593362, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 27, "max_msg_size": 312}
+{"time": 1798621808.645526, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 28, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.645622, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 28, "max_msg_size": 312}
+{"time": 1798621808.648216, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 29, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.648239, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 29, "max_msg_size": 312}
+{"time": 1798621808.648328, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 30, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.64834, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 30, "max_msg_size": 312}
+{"time": 1798621808.650011, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 31, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.650031, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 31, "max_msg_size": 312}
+{"time": 1798621808.650102, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 32, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.650114, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 32, "max_msg_size": 312}
+{"time": 1798621808.687348, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 33, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.687393, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 33, "max_msg_size": 312}
+{"time": 1798621808.703302, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 34, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.703333, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 312, "new": 390, "ack": 34}
+{"time": 1798621808.703345, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 34, "max_msg_size": 390}
+{"time": 1798621808.70344, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 35, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.703452, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 35, "max_msg_size": 390}
+{"time": 1798621808.703504, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 36, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.703515, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 36, "max_msg_size": 390}
+{"time": 1798621808.710419, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 37, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.710451, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 37, "max_msg_size": 390}
+{"time": 1798621808.7389, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 38, "attempt": 1, "len": 312, "status": "in order"}
+{"time": 1798621808.73894, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 38, "max_msg_size": 390}
+{"time": 1798621808.749003, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 39, "attempt": 1, "len": 390, "status": "in order"}
+{"time": 1798621808.749037, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 39, "max_msg_size": 390}
+{"time": 1798621808.763284, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 40, "attempt": 1, "len": 390, "status": "in order"}
+{"time": 1798621808.763312, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 40, "max_msg_size": 390}
+{"time": 1798621808.763422, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 41, "attempt": 1, "len": 390, "status": "in order"}
+{"time": 1798621808.763437, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 41, "max_msg_size": 390}
+{"time": 1798621808.763983, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 42, "attempt": 1, "len": 390, "status": "in order"}
+{"time": 1798621808.763999, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 390, "new": 488, "ack": 42}
+{"time": 1798621808.764014, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 42, "max_msg_size": 488}
+{"time": 1798621808.764432, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 43, "attempt": 1, "len": 390, "status": "in order"}
+{"time": 1798621808.764511, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 43, "max_msg_size": 488}
+{"time": 1798621808.796731, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 44, "attempt": 1, "len": 390, "status": "in order"}
+{"time": 1798621808.796786, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 44, "max_msg_size": 488}
+{"time": 1798621808.814724, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 46, "attempt": 1, "len": 390, "status": "after a gap"}
+{"time": 1798621808.814785, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 488, "new": 244, "ack": 44}
+{"time": 1798621808.814815, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 44, "max_msg_size": 244}
+{"time": 1798621808.815086, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 47, "attempt": 1, "len": 390, "status": "after a gap"}
+{"time": 1798621808.815128, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 44, "max_msg_size": 244}
+{"time": 1798621808.822125, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 48, "attempt": 1, "len": 488, "status": "after a gap"}
+{"time": 1798621808.822149, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 44, "max_msg_size": 244}
+{"time": 1798621808.822329, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 49, "attempt": 1, "len": 488, "status": "after a gap"}
+{"time": 1798621808.822367, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 44, "max_msg_size": 244}
+{"time": 1798621808.847667, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 50, "attempt": 1, "len": 488, "status": "after a gap"}
+{"time": 1798621808.847708, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 44, "max_msg_size": 244}
+{"time": 1798621808.869886, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 45, "attempt": 2, "part": 1, "parts": 2, "len": 244, "status": "part"}
+{"time": 1798621808.869913, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 44, "max_msg_size": 244}
+{"time": 1798621808.875575, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 45, "attempt": 2, "part": 2, "parts": 2, "len": 146, "status": "in order"}
+{"time": 1798621808.875601, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 50, "max_msg_size": 244}
+{"time": 1798621808.926184, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 51, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621808.926275, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 51, "max_msg_size": 244}
+{"time": 1798621808.926674, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 52, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621808.92674, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 52, "max_msg_size": 244}
+{"time": 1798621808.927843, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 53, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621808.927876, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 53, "max_msg_size": 244}
+{"time": 1798621808.932347, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 54, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621808.932372, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 54, "max_msg_size": 244}
+{"time": 1798621808.983627, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 55, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621808.983678, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 55, "max_msg_size": 244}
+{"time": 1798621808.98419, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 56, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621808.984225, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 56, "max_msg_size": 244}
+{"time": 1798621808.984348, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 57, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621808.98438, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 244, "new": 305, "ack": 57}
+{"time": 1798621808.984461, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 57, "max_msg_size": 305}
+{"time": 1798621808.984715, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 58, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621808.984759, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 58, "max_msg_size": 305}
+{"time": 1798621809.029733, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 59, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621809.029772, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 59, "max_msg_size": 305}
+{"time": 1798621809.037467, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 60, "attempt": 1, "len": 244, "status": "in order"}
+{"time": 1798621809.037552, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 60, "max_msg_size": 305}
+{"time": 1798621809.037802, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 61, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.037836, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 61, "max_msg_size": 305}
+{"time": 1798621809.037978, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 62, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.038003, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 62, "max_msg_size": 305}
+{"time": 1798621809.07637, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 63, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.076473, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 63, "max_msg_size": 305}
+{"time": 1798621809.087623, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 64, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.087688, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 64, "max_msg_size": 305}
+{"time": 1798621809.087927, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 65, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.087959, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 305, "new": 382, "ack": 65}
+{"time": 1798621809.087983, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 65, "max_msg_size": 382}
+{"time": 1798621809.088123, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 66, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.088149, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 66, "max_msg_size": 382}
+{"time": 1798621809.121734, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 67, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.121783, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 67, "max_msg_size": 382}
+{"time": 1798621809.146874, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 68, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.146914, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 68, "max_msg_size": 382}
+{"time": 1798621809.147024, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 69, "attempt": 1, "len": 305, "status": "in order"}
+{"time": 1798621809.14704, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 69, "max_msg_size": 382}
+{"time": 1798621809.147114, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 70, "attempt": 1, "len": 382, "status": "in order"}
+{"time": 1798621809.147126, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 70, "max_msg_size": 382}
+{"time": 1798621809.147651, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 71, "attempt": 1, "len": 382, "status": "in order"}
+{"time": 1798621809.147663, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 71, "max_msg_size": 382}
+{"time": 1798621809.177236, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 72, "attempt": 1, "len": 382, "status": "in order"}
+{"time": 1798621809.177268, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 72, "max_msg_size": 382}
+{"time": 1798621809.202521, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 73, "attempt": 1, "len": 382, "status": "in order"}
+{"time": 1798621809.202609, "event": "MAX_MSG_SIZE", "conn": 87809, "old": 382, "new": 478, "ack": 73}
+{"time": 1798621809.202649, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 73, "max_msg_size": 478}
+{"time": 1798621809.202912, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 74, "attempt": 1, "len": 382, "status": "in order"}
+{"time": 1798621809.202955, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 74, "max_msg_size": 478}
+{"time": 1798621809.207633, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 75, "attempt": 1, "len": 382, "status": "in order"}
+{"time": 1798621809.207681, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 75, "max_msg_size": 478}
+{"time": 1798621809.207862, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 76, "attempt": 1, "len": 382, "status": "in order"}
+{"time": 1798621809.207889, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 76, "max_msg_size": 478}
+{"time": 1798621809.231024, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 77, "attempt": 1, "len": 382, "status": "in order"}
+{"time": 1798621809.231095, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 77, "max_msg_size": 478}
+{"time": 1798621809.255491, "event": "RECEIVED", "type": "DATA", "conn": 87809, "seq": 78, "attempt": 1, "len": 228, "status": "in order"}
+{"time": 1798621809.255578, "event": "SEND", "type": "ACK", "conn": 87809, "ack": 78, "max_msg_size": 478}
+{"time": 1798621809.256375, "event": "RECEIVED", "type": "FIN", "conn": 87809, "attempt": 1, "segments": 79, "bytes": 30000, "sha256": "10e66d9160c35cb02ac39cbeebb5586230c9a412497f1b4d01f0b3ac8b143bba"}
+{"time": 1798621809.257046, "event": "SEND", "type": "FIN/ACK", "conn": 87809, "ok": true, "bytes": 30000, "sha256": "10e66d9160c35cb02ac39cbeebb5586230c9a412497f1b4d01f0b3ac8b143bba"}
+{"time": 1798621809.257152, "event": "END", "conn": 87809, "ok": true, "bytes": 30000, "sha256": "10e66d9160c35cb02ac39cbeebb5586230c9a412497f1b4d01f0b3ac8b143bba", "saved_to": "received/message_87809.txt", "preview": "line 00001 of 00750 in a big text file. line 00002 of 00750 ..."}

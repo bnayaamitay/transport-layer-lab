@@ -1,0 +1,34 @@
+{"time": 1798621771.318988, "event": "START", "listening_on": "127.0.0.1:5560", "maximum_msg_size": 300, "dynamic_message_size": false, "timeout": 1.0, "drop": "DATA 5, DATA 12", "log": "captures\\2_controlled_loss_server.jsonl"}
+{"time": 1798621772.84454, "event": "RECEIVED", "type": "SYN", "conn": 29455, "client": "127.0.0.1:63479", "attempt": 1}
+{"time": 1798621772.84461, "event": "SEND", "type": "SYN/ACK", "conn": 29455, "attempt": 1, "max_msg_size": 300, "rwnd": 64}
+{"time": 1798621772.845152, "event": "RECEIVED", "type": "ACK", "conn": 29455, "ack": -1}
+{"time": 1798621772.845185, "event": "CONNECTED", "conn": 29455, "client": "127.0.0.1:63479", "by": "ACK"}
+{"time": 1798621772.904001, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 0, "attempt": 1, "len": 300, "status": "in order"}
+{"time": 1798621772.904114, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 0}
+{"time": 1798621772.904488, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 1, "attempt": 1, "len": 300, "status": "in order"}
+{"time": 1798621772.904532, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 1}
+{"time": 1798621772.954623, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 2, "attempt": 1, "len": 300, "status": "in order"}
+{"time": 1798621772.954677, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 2}
+{"time": 1798621772.9611, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 3, "attempt": 1, "len": 300, "status": "in order"}
+{"time": 1798621772.961147, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 3}
+{"time": 1798621772.961301, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 4, "attempt": 1, "len": 300, "status": "in order"}
+{"time": 1798621772.961321, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 4}
+{"time": 1798621772.997174, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 6, "attempt": 1, "len": 300, "status": "after a gap"}
+{"time": 1798621772.997553, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 4}
+{"time": 1798621773.011791, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 7, "attempt": 1, "len": 300, "status": "after a gap"}
+{"time": 1798621773.012144, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 4}
+{"time": 1798621773.021152, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 8, "attempt": 1, "len": 300, "status": "after a gap"}
+{"time": 1798621773.021204, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 4}
+{"time": 1798621773.021396, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 9, "attempt": 1, "len": 300, "status": "after a gap"}
+{"time": 1798621773.021419, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 4}
+{"time": 1798621773.021538, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 10, "attempt": 1, "len": 300, "status": "after a gap"}
+{"time": 1798621773.021558, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 4}
+{"time": 1798621773.021665, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 11, "attempt": 1, "len": 300, "status": "after a gap"}
+{"time": 1798621773.021681, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 4}
+{"time": 1798621773.070817, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 5, "attempt": 2, "len": 300, "status": "in order"}
+{"time": 1798621773.070883, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 11}
+{"time": 1798621774.125756, "event": "RECEIVED", "type": "DATA", "conn": 29455, "seq": 12, "attempt": 2, "len": 231, "status": "in order"}
+{"time": 1798621774.125856, "event": "SEND", "type": "ACK", "conn": 29455, "ack": 12}
+{"time": 1798621774.127216, "event": "RECEIVED", "type": "FIN", "conn": 29455, "attempt": 1, "segments": 13, "bytes": 3831, "sha256": "7db7644f9a8cabd0be76288206789a64dbd7bf799ea1e0827b79f8a0b97fd743"}
+{"time": 1798621774.12837, "event": "SEND", "type": "FIN/ACK", "conn": 29455, "ok": true, "bytes": 3831, "sha256": "7db7644f9a8cabd0be76288206789a64dbd7bf799ea1e0827b79f8a0b97fd743"}
+{"time": 1798621774.128592, "event": "END", "conn": 29455, "ok": true, "bytes": 3831, "sha256": "7db7644f9a8cabd0be76288206789a64dbd7bf799ea1e0827b79f8a0b97fd743", "saved_to": "received/message_29455.txt", "preview": "How does a message cross a network that loses packets? The s..."}

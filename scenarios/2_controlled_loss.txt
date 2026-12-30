@@ -1,0 +1,13 @@
+# Two segments are lost on purpose. Segments keep arriving after M5, so three
+# duplicate ACKs reveal the loss. Nothing arrives after M12, the last one, so only
+# the timer can.
+message:"../input.txt"
+maximum_msg_size:300
+window_size:8
+timeout:1
+dynamic message size:False
+cc:cubic
+loss_prob:0
+delay_ms:50
+seed:1
+drop:DATA 5, DATA 12

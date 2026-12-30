@@ -1,0 +1,11 @@
+# A large file over a network that loses 2% of the segments, with Compound TCP.
+# Everything except cc is the same as in 3_cubic.txt.
+message:"./message_400_kb.txt"
+maximum_msg_size:400
+window_size:64
+timeout:1
+dynamic message size:False
+cc:compound
+loss_prob:0.02
+delay_ms:50
+seed:1

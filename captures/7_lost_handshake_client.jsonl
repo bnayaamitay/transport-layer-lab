@@ -1,0 +1,33 @@
+{"time": 1798621812.411152, "event": "START", "conn": 27054, "server": "127.0.0.1:5560", "bytes": 80, "window_size": 4, "timeout": 1.0, "cc": "cubic", "loss_prob": 0.0, "delay_ms": 50.0, "seed": 1, "drop": "SYN, SYN/ACK, ACK, FIN, FIN/ACK"}
+{"time": 1798621812.411298, "event": "DROPPED", "conn": 27054, "type": "SYN", "cause": "controlled loss", "attempt": 1}
+{"time": 1798621813.41685, "event": "TIMEOUT", "conn": 27054, "type": "SYN", "timeout_s": 1.0}
+{"time": 1798621813.416967, "event": "SEND", "conn": 27054, "type": "SYN", "attempt": 2}
+{"time": 1798621814.422301, "event": "TIMEOUT", "conn": 27054, "type": "SYN", "timeout_s": 1.0}
+{"time": 1798621814.422406, "event": "SEND", "conn": 27054, "type": "SYN", "attempt": 3}
+{"time": 1798621814.42274, "event": "RECEIVED", "conn": 27054, "type": "SYN/ACK", "attempt": 2, "max_msg_size": 20, "rwnd": 64}
+{"time": 1798621814.42279, "event": "DROPPED", "conn": 27054, "type": "ACK", "cause": "controlled loss", "ack": -1}
+{"time": 1798621814.422819, "event": "CONNECTED", "conn": 27054, "max_msg_size": 20, "rwnd": 64}
+{"time": 1798621814.422932, "event": "WINDOW", "conn": 27054, "old": 2.0, "new": 2.0, "cause": "start", "cwnd": 2.0, "ssthresh": 64.0, "w_max": null, "k": 0.0}
+{"time": 1798621814.424126, "event": "SEND", "conn": 27054, "type": "DATA", "seq": 0, "attempt": 1, "len": 20, "reason": "new", "window": 2, "in_flight": 1, "max_msg_size": 20}
+{"time": 1798621814.42417, "event": "SEND", "conn": 27054, "type": "DATA", "seq": 1, "attempt": 1, "len": 20, "reason": "new", "window": 2, "in_flight": 2, "max_msg_size": 20}
+{"time": 1798621814.424293, "event": "RECEIVED", "conn": 27054, "type": "SYN/ACK", "attempt": 3, "max_msg_size": 20, "rwnd": 64}
+{"time": 1798621814.424324, "event": "SEND", "conn": 27054, "type": "ACK", "ack": -1}
+{"time": 1798621814.481371, "event": "WIRE", "conn": 27054, "type": "DATA", "seq": 0, "attempt": 1, "waited_ms": 57.155}
+{"time": 1798621814.481593, "event": "WIRE", "conn": 27054, "type": "DATA", "seq": 1, "attempt": 1, "waited_ms": 57.39}
+{"time": 1798621814.482057, "event": "RECEIVED", "conn": 27054, "type": "ACK", "ack": 0, "status": "new", "rtt_ms": 57.945}
+{"time": 1798621814.482093, "event": "WINDOW", "conn": 27054, "old": 2.0, "new": 3.0, "cause": "slow start", "ack": 0, "cwnd": 3.0, "ssthresh": 64.0, "w_max": null, "k": 0.0}
+{"time": 1798621814.482119, "event": "SEND", "conn": 27054, "type": "DATA", "seq": 2, "attempt": 1, "len": 20, "reason": "new", "window": 3, "in_flight": 2, "max_msg_size": 20}
+{"time": 1798621814.482135, "event": "SEND", "conn": 27054, "type": "DATA", "seq": 3, "attempt": 1, "len": 20, "reason": "new", "window": 3, "in_flight": 3, "max_msg_size": 20}
+{"time": 1798621814.482295, "event": "RECEIVED", "conn": 27054, "type": "ACK", "ack": 1, "status": "new", "rtt_ms": 58.191}
+{"time": 1798621814.48232, "event": "WINDOW", "conn": 27054, "old": 3.0, "new": 4.0, "cause": "slow start", "ack": 1, "cwnd": 4.0, "ssthresh": 64.0, "w_max": null, "k": 0.0}
+{"time": 1798621814.531344, "event": "WIRE", "conn": 27054, "type": "DATA", "seq": 2, "attempt": 1, "waited_ms": 49.172}
+{"time": 1798621814.531967, "event": "RECEIVED", "conn": 27054, "type": "ACK", "ack": 2, "status": "new", "rtt_ms": 49.849}
+{"time": 1798621814.538085, "event": "WIRE", "conn": 27054, "type": "DATA", "seq": 3, "attempt": 1, "waited_ms": 55.922}
+{"time": 1798621814.538525, "event": "RECEIVED", "conn": 27054, "type": "ACK", "ack": 3, "status": "new", "rtt_ms": 56.412}
+{"time": 1798621814.538879, "event": "DROPPED", "conn": 27054, "type": "FIN", "cause": "controlled loss", "attempt": 1, "segments": 4, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}
+{"time": 1798621815.552781, "event": "TIMEOUT", "conn": 27054, "type": "FIN", "timeout_s": 1.0}
+{"time": 1798621815.553364, "event": "SEND", "conn": 27054, "type": "FIN", "attempt": 2, "segments": 4, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}
+{"time": 1798621816.568081, "event": "TIMEOUT", "conn": 27054, "type": "FIN", "timeout_s": 1.0}
+{"time": 1798621816.568151, "event": "SEND", "conn": 27054, "type": "FIN", "attempt": 3, "segments": 4, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}
+{"time": 1798621816.568928, "event": "RECEIVED", "conn": 27054, "type": "FIN/ACK", "ok": true, "bytes": 80, "sha256": "9e29e5e1029dc0495dade543ef47fb92958029cc97c0999d8834b76aa5a4aa4a"}
+{"time": 1798621816.569093, "event": "END", "conn": 27054, "result": "identical copy at the server", "bytes": 80, "segments": 4, "seconds": 0.114, "throughput_kbps": 5.6, "retransmissions": 0, "timeouts": 0, "dropped": 0, "ok": true}
