@@ -34,8 +34,8 @@ BASE_LAYOUT = dict(
     title_font=dict(size=16, color="#1D1D1F"),
     # axis colours go in a template, so charts can still pass their own xaxis / yaxis
     template=go.layout.Template(layout=dict(
-        xaxis=dict(gridcolor=GRID, zerolinecolor=GRID, linecolor=GRID),
-        yaxis=dict(gridcolor=GRID, zerolinecolor=GRID, linecolor=GRID))),
+        xaxis=dict(gridcolor=GRID, zerolinecolor=GRID, linecolor=GRID, automargin=True),
+        yaxis=dict(gridcolor=GRID, zerolinecolor=GRID, linecolor=GRID, automargin=True))),
 )
 
 
