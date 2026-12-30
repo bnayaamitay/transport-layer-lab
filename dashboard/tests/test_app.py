@@ -8,6 +8,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from helpers import ROOT, capture_path, real_run
+import ai_assistant
 import transport
 
 
@@ -95,6 +96,25 @@ def test_a_long_run_can_be_read_from_every_event():
     places.set_value(int(rows.index[rows["source"] == "log"][-1])).run()
     assert not app.exception
     assert app.selectbox(key="ladder_start").index == len(places.options) - 1
+
+
+def test_the_ai_can_be_asked_about_a_run(monkeypatch):
+    seen = {}
+
+    def fake_model(question, context, *_):
+        """Instead of Gemini: remembers what it was given, and cites the retransmission of M5."""
+        seen.update(context, question=question)
+        return ai_assistant.AiAnswer("M5 was dropped.", [{"frame": 26, "timestamp_s": None,
+                                                          "description": "M5 again"}], "high")
+    monkeypatch.setattr(ai_assistant, "ask_gemini", fake_model)
+    monkeypatch.setattr(ai_assistant, "get_api_key", lambda: "not a real key")
+
+    app = open_app("ai", "2_controlled_loss.pcapng")
+    assert "Transport tab" in shown(app)                                  # what the model knows
+    app.chat_input[0].set_value("Why was M5 sent again?").run()
+    assert not app.exception
+    assert seen["question"] == "Why was M5 sent again?" and seen["reliable_udp_runs"]
+    assert "M5 was dropped." in shown(app)
 
 
 def test_a_capture_without_our_protocol():

@@ -858,7 +858,10 @@ def show_ai_page(analysis: CaptureAnalysis, settings: AiSettings) -> None:
     """
     attached = st.session_state.get("ai_stream")
     has_attached = attached in known_stream_numbers(analysis)
-    if not has_attached:
+    if analysis.runs:
+        st.caption(":material/link: The model gets what the Transport tab knows about this run: its settings "
+                   "and numbers, the answers of the checks, and every loss, timeout and retransmission.")
+    elif not has_attached:
         st.caption(":material/link_off: No TCP stream attached. To attach one, select a row in the "
                    "TCP tab, or write its number in the question (\"stream 23\").")
 
