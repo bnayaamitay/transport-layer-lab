@@ -179,7 +179,7 @@ def _show_message_table(run: Run, table: pd.DataFrame) -> None:
     st.dataframe(view[MESSAGE_COLUMNS], hide_index=True, width="stretch", height=460,
                  column_config={"time": SECONDS, "size": st.column_config.NumberColumn(help="Bytes of data"),
                                 "length": st.column_config.NumberColumn(help="Bytes of the whole frame"),
-                                "marks": st.column_config.TextColumn(width="medium")})
+                                "marks": st.column_config.TextColumn(width=300)})
 
 
 def show_transport_page(analysis) -> None:
