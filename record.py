@@ -1,0 +1,129 @@
+# record.py
+"""
+Runs the scenarios and records them with Wireshark's dumpcap.
+
+    python record.py                          all the scenarios
+    python record.py 3_cubic 4_compound       only these
+
+For every input file scenarios/<name>.txt:
+
+    1. start dumpcap on the loopback interface (only the UDP port of the server)
+    2. start server.py, and then client.py, both with this input file
+    3. stop them, and compare the message that the server saved with the source
+
+The results are in the folder captures/:
+
+    <name>.pcapng          what really crossed the network
+    <name>_client.jsonl    the log of the client: also what was dropped, and the window
+    <name>_server.jsonl    the log of the server
+"""
+import argparse
+import json
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import List
+
+from settings import Settings, load_message, read_input_file
+
+ROOT = Path(__file__).resolve().parent
+SCENARIOS = ROOT / "scenarios"
+CAPTURES = ROOT / "captures"
+PORT = 5560
+WINDOWS = sys.platform == "win32"
+LOOPBACK = r"\Device\NPF_Loopback" if WINDOWS else ("lo0" if sys.platform == "darwin" else "lo")
+STARTUP = 1.5               # seconds that dumpcap and the server get to start
+
+
+def find_dumpcap() -> str:
+    """
+    Find dumpcap, the program that captures for Wireshark.
+
+    Returns:
+        Its path.
+    Raises:
+        SystemExit: if Wireshark is not installed.
+    """
+    path = shutil.which("dumpcap") or r"C:\Program Files\Wireshark\dumpcap.exe"
+    if not Path(path).exists():
+        sys.exit("dumpcap was not found. Install Wireshark (with Npcap on Windows).")
+    return path
+
+
+def start(command: List[str]) -> subprocess.Popen:
+    """Start a program that stop() can end later."""
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0
+    return subprocess.Popen(command, cwd=ROOT, creationflags=flags,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def stop(process: subprocess.Popen) -> None:
+    """End a program as Ctrl+C does, so dumpcap can finish writing its file."""
+    process.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGINT)
+    try:
+        process.wait(5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def record(name: str, dumpcap: str) -> bool:
+    """
+    Run and record one scenario.
+
+    Args:
+        name:    the name of its input file, without ".txt".
+        dumpcap: the path of dumpcap.
+    Returns:
+        True if the server saved exactly the source.
+    """
+    config = SCENARIOS / f"{name}.txt"
+    capture = CAPTURES / f"{name}.pcapng"
+    client_log, server_log = CAPTURES / f"{name}_client.jsonl", CAPTURES / f"{name}_server.jsonl"
+    options = ["--config", str(config.relative_to(ROOT)), "--port", str(PORT), "--quiet"]
+
+    capturing = start([dumpcap, "-q", "-i", LOOPBACK, "-f", f"udp port {PORT}", "-w", str(capture)])
+    server = start([sys.executable, "server.py", *options, "--log", str(server_log.relative_to(ROOT))])
+    try:
+        time.sleep(STARTUP)
+        subprocess.run([sys.executable, "client.py", *options,
+                        "--log", str(client_log.relative_to(ROOT))], cwd=ROOT, check=False)
+        time.sleep(STARTUP)                         # dumpcap writes the last frames
+    finally:
+        stop(server)
+        stop(capturing)
+
+    source = load_message(Settings(**read_input_file(config)), config)
+    end = [event for event in map(json.loads, server_log.read_text(encoding="utf-8").splitlines())
+           if event["event"] == "END"]
+    return bool(end) and end[0]["saved_to"] is not None \
+        and (ROOT / end[0]["saved_to"]).read_bytes() == source
+
+
+def main() -> None:
+    """Record the scenarios that were asked for."""
+    all_names = sorted(path.stem for path in SCENARIOS.glob("[0-9]*.txt"))
+    parser = argparse.ArgumentParser(description="Runs the scenarios and records them.")
+    parser.add_argument("names", nargs="*", metavar="scenario",
+                        help=f"which ones (default: all): {', '.join(all_names)}")
+    names = parser.parse_args().names or all_names
+    unknown = set(names) - set(all_names)
+    if unknown:
+        parser.error(f"unknown scenario: {', '.join(sorted(unknown))}")
+    dumpcap = find_dumpcap()
+    CAPTURES.mkdir(exist_ok=True)
+    failed = []
+    for name in names:
+        print(f"\n===== {name} =====", flush=True)
+        if not record(name, dumpcap):
+            failed.append(name)
+    print(f"\nFAILED: {', '.join(failed)}" if failed
+          else "\nIn every scenario the server saved exactly the same bytes.")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,11 @@
+# 80 bytes in messages of 20: M0, M1, M2 and M3. The window is only 2 and M1 is lost.
+message:"./message_80_bytes.txt"
+maximum_msg_size:20
+window_size:2
+timeout:1
+dynamic message size:False
+cc:cubic
+loss_prob:0
+delay_ms:50
+seed:1
+drop:DATA 1
