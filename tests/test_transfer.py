@@ -70,7 +70,8 @@ class Transfer:
             if self.events and self.events[0][0] <= self.sender.timer_ends:
                 self.now, _, direction, message = heapq.heappop(self.events)
                 if direction == "data":
-                    self.receiver.on_data(message.seq, message.payload, message.part, message.parts)
+                    self.receiver.on_data(message.seq, message.payload, message.attempt,
+                                          message.part, message.parts)
                     ack = (self.receiver.ack, self.receiver.max_msg_size)
                     self.travel("ack", ack, self.ack_loss)
                 else:

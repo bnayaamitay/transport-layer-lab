@@ -40,8 +40,8 @@ class Receiver:
         self.ack = -1
         self.data = bytearray()                          # everything up to segment `ack`
         self._waiting: Dict[int, bytes] = {}             # segments that arrived after a gap
-        # segments that come in parts: seq -> (how many parts, {part number: bytes})
-        self._split: Dict[int, Tuple[int, Dict[int, bytes]]] = {}
+        # segments that come in parts: seq -> {(attempt, how many parts): {part number: bytes}}
+        self._split: Dict[int, Dict[Tuple[int, int], Dict[int, bytes]]] = {}
         self._size = _MessageSize(max_msg_size, dynamic)
 
     @property
@@ -49,7 +49,7 @@ class Receiver:
         """The size to announce in the next ACK."""
         return self._size.current
 
-    def on_data(self, seq: int, payload: bytes, part: Optional[int] = None,
+    def on_data(self, seq: int, payload: bytes, attempt: int = 1, part: Optional[int] = None,
                 parts: Optional[int] = None) -> str:
         """
         Take in one DATA message.
@@ -59,9 +59,13 @@ class Receiver:
             keep the segment
             while the segment after `ack` is here: append it to the data, ack += 1
 
+        Parts of different attempts are never joined. The message size may have changed
+        between the attempts, and then the segment was cut in other places.
+
         Args:
             seq:         the segment number.
             payload:     its bytes.
+            attempt:     1 = first transmission, 2 = first retransmission, ...
             part, parts: "part 1 of 3", when the client had to split the segment.
         Returns:
             What happened: IN_ORDER, AFTER_GAP, DUPLICATE, PART, TOO_BIG or NO_ROOM.
@@ -74,7 +78,7 @@ class Receiver:
         if seq > self.ack + RECEIVE_WINDOW:
             return NO_ROOM
         if parts is not None:
-            received = self._parts_of(seq, parts)
+            received = self._split.setdefault(seq, {}).setdefault((attempt, parts), {})
             if part in received:
                 return DUPLICATE
             received[part] = payload
@@ -93,24 +97,6 @@ class Receiver:
             self.data += self._waiting.pop(self.ack)
         self._size.on_in_order()
         return IN_ORDER
-
-    def _parts_of(self, seq: int, parts: int) -> Dict[int, bytes]:
-        """
-        The parts of a split segment that are already here.
-
-        If the message size changed between two retransmissions, the segment is
-        now split differently, and the old parts do not fit the new ones. They
-        are dropped; the client always sends all the parts again.
-
-        Args:
-            seq:   the segment number.
-            parts: how many parts it has now.
-        Returns:
-            {part number: bytes}, empty for a new split.
-        """
-        if seq not in self._split or self._split[seq][0] != parts:
-            self._split[seq] = (parts, {})
-        return self._split[seq][1]
 
 
 class _MessageSize:

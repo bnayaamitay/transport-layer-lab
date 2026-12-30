@@ -211,8 +211,8 @@ class Server:
         self._connected(session, by=DATA)
         receiver = session.receiver
         old_size = receiver.max_msg_size
-        status = receiver.on_data(message["seq"], message.payload, message.get("part"),
-                                  message.get("parts"))
+        status = receiver.on_data(message["seq"], message.payload, message["attempt"],
+                                  message.get("part"), message.get("parts"))
         self._log("RECEIVED", type=DATA, conn=session.conn, **message.fields, status=status)
         update = {}
         if self._settings.dynamic_message_size:

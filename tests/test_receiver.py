@@ -81,12 +81,29 @@ def test_parts_are_joined_before_the_segment_counts_as_received():
 
 def test_a_segment_that_was_split_again_differently():
     receiver = Receiver(400)
-    receiver.on_data(0, b"abcd", part=1, parts=2)            # the other half was lost
-    receiver.on_data(0, b"ef", part=3, parts=4)              # the size changed: 4 parts now
-    receiver.on_data(0, b"gh", part=4, parts=4)
-    receiver.on_data(0, b"ab", part=1, parts=4)
+    receiver.on_data(0, b"abcd", attempt=2, part=1, parts=2)       # the other half was lost
+    receiver.on_data(0, b"ef", attempt=3, part=3, parts=4)         # the size changed: 4 parts now
+    receiver.on_data(0, b"gh", attempt=3, part=4, parts=4)
+    receiver.on_data(0, b"ab", attempt=3, part=1, parts=4)
     assert receiver.ack == -1
-    receiver.on_data(0, b"cd", part=2, parts=4)
+    receiver.on_data(0, b"cd", attempt=3, part=2, parts=4)
+    assert (receiver.ack, receiver.data) == (0, b"abcdefgh")
+
+
+def test_parts_of_two_attempts_are_never_mixed():
+    """The size changed from 5 to 4, and the segment has two parts with both of them."""
+    receiver = Receiver(400)
+    receiver.on_data(0, b"abcde", attempt=2, part=1, parts=2)      # "fgh" was lost
+    receiver.on_data(0, b"abcd", attempt=3, part=1, parts=2)
+    receiver.on_data(0, b"efgh", attempt=3, part=2, parts=2)
+    assert (receiver.ack, receiver.data) == (0, b"abcdefgh")
+
+
+def test_a_late_part_of_an_old_attempt_does_no_harm():
+    receiver = Receiver(400)
+    receiver.on_data(0, b"abcd", attempt=3, part=1, parts=2)
+    receiver.on_data(0, b"fgh", attempt=2, part=2, parts=2)
+    receiver.on_data(0, b"efgh", attempt=3, part=2, parts=2)
     assert (receiver.ack, receiver.data) == (0, b"abcdefgh")
 
 
