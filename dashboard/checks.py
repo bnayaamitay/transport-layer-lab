@@ -141,12 +141,12 @@ def _sequence_numbers(run: Run) -> Answer:
     fin = _first(run, FIN)
     total = run.raw[fin.frame]["segments"] if fin else 0
     if fin:
-        problems += [{"frame": None, "time": None, "what": f"M{seq} never appears in the capture"}
-                     for seq in range(total) if seq not in first_seen]
+        problems += [_seen(fin, f"FIN counts {_count(total, 'segment')}, but M{seq} never appears in "
+                                "the capture") for seq in range(total) if seq not in first_seen]
         problems += [_seen(row, f"M{seq}, but FIN counts only {_count(total, 'segment')}")
                      for seq, row in first_seen.items() if seq >= total]
     if problems:
-        return FAIL, "The segments are not numbered as they should be.", problems
+        return FAIL, "The segment numbers do not rise one by one with nothing missing.", problems
     if not fin:
         return WARNING, (f"{_count(len(first_seen), 'segment')} in the right order, but there is no "
                          "FIN, so the end of the run is missing."), []
@@ -477,11 +477,15 @@ def _congestion_window(run: Run) -> Answer:
         previous = new
     if problems:
         return FAIL, "A change of the window does not follow the rules of the algorithm.", problems
+    if len(changes) == 1:                                           # only the start value
+        return PASS, f"The window did not change in this run ({start['cc']}).", []
     cuts = [change for change in changes if change["cause"] in ("loss", "timeout")]
     losses = sum(change["cause"] == "loss" for change in cuts)
-    return PASS, (f"{_count(len(changes) - 1, 'change')} of the window ({start['cc']}): "
-                  f"{_count(losses, 'cut')} to {keeps:.0%} after a loss, "
-                  f"{_count(len(cuts) - losses, 'cut')} to 1 after a timeout, and the rest is growth."), [
+    kinds = ((len(changes) - 1 - len(cuts), "step", "of growth"),
+             (losses, "cut", f"to {keeps:.0%} after a loss"),
+             (len(cuts) - losses, "cut", "to 1 after a timeout"))
+    what = ", ".join(f"{_count(number, name)} {which}" for number, name, which in kinds if number)
+    return PASS, f"{_count(len(changes) - 1, 'change')} of the window ({start['cc']}): {what}.", [
         _logged(run, change, f"{change['cause']} of M{change['seq']}: {change['old']:g} -> "
                              f"{change['new']:g}") for change in cuts]
 

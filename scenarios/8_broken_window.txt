@@ -1,0 +1,12 @@
+# The same settings as 1_no_loss.txt, but the client has a bug on purpose: it sends one
+# segment more than the window allows (broken_client.py). The message arrives complete,
+# and only the checks of the dashboard can tell that a rule was broken.
+message:"../input.txt"
+maximum_msg_size:400
+window_size:4
+timeout:5
+dynamic message size:False
+cc:cubic
+loss_prob:0
+delay_ms:50
+seed:1

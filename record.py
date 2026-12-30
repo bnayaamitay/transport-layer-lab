@@ -16,6 +16,9 @@ The results are in the folder captures/:
     <name>.pcapng          what really crossed the network
     <name>_client.jsonl    the log of the client: also what was dropped, and the window
     <name>_server.jsonl    the log of the server
+
+The scenarios in BROKEN run a client with a bug on purpose (broken_client.py). They are
+recorded to see that the dashboard notices the bug.
 """
 import argparse
 import json
@@ -37,6 +40,8 @@ WINDOWS = sys.platform == "win32"
 LOOPBACK = r"\Device\NPF_Loopback" if WINDOWS else ("lo0" if sys.platform == "darwin" else "lo")
 STARTUP = 1.5               # seconds that dumpcap and the server get to start
 
+BROKEN = {"8_broken_window": "window", "9_broken_timeout": "timeout"}     # scenario -> its bug
+
 
 def find_dumpcap() -> str:
     """
@@ -51,6 +56,11 @@ def find_dumpcap() -> str:
     if not Path(path).exists():
         sys.exit("dumpcap was not found. Install Wireshark (with Npcap on Windows).")
     return path
+
+
+def client_program(name: str) -> List[str]:
+    """The client of a scenario: the real one, or the one with a bug."""
+    return ["broken_client.py", BROKEN[name]] if name in BROKEN else ["client.py"]
 
 
 def start(command: List[str]) -> subprocess.Popen:
@@ -89,7 +99,7 @@ def record(name: str, dumpcap: str) -> bool:
     server = start([sys.executable, "server.py", *options, "--log", str(server_log.relative_to(ROOT))])
     try:
         time.sleep(STARTUP)
-        subprocess.run([sys.executable, "client.py", *options,
+        subprocess.run([sys.executable, *client_program(name), *options,
                         "--log", str(client_log.relative_to(ROOT))], cwd=ROOT, check=False)
         time.sleep(STARTUP)                         # dumpcap writes the last frames
     finally:
@@ -118,10 +128,11 @@ def main() -> None:
     failed = []
     for name in names:
         print(f"\n===== {name} =====", flush=True)
-        if not record(name, dumpcap):
+        complete = record(name, dumpcap)
+        if not complete and name not in BROKEN:         # a client with a bug may fail
             failed.append(name)
     print(f"\nFAILED: {', '.join(failed)}" if failed
-          else "\nIn every scenario the server saved exactly the same bytes.")
+          else "\nEvery scenario of the real client ended with exactly the same bytes at the server.")
     sys.exit(1 if failed else 0)
 
 
