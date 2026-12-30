@@ -1,0 +1,63 @@
+How does a message cross a network that loses packets?
+
+The sender cuts the message into segments and gives every segment a number:
+M0, M1, M2 and so on. The numbers are the whole trick. With them the receiver
+knows the right order, notices that something is missing, and recognises a
+segment that it already has.
+
+The receiver answers every segment with an ACK. The ACK does not say "I got
+number 7". It says "I have everything up to number 7", and this small difference
+is important: if one ACK gets lost, the next one repeats what it said and more.
+
+The sender does not stop after every segment. It keeps a window of segments that
+are on their way, and every ACK moves the window forward. A window of one is
+slow, because the sender spends most of its time waiting. A window that is too
+large fills the queues on the way, and then packets wait, or disappear.
+
+What if a segment is lost? The segments after it still arrive, but the receiver
+cannot confirm them as a sequence. It keeps them aside and repeats the last ACK.
+Three repeated ACKs in a row are a strong hint, and the sender transmits the
+missing segment again without waiting for anything else. If the last segment is
+the one that got lost, nothing comes after it and nobody repeats an ACK. Then only
+the timer can help: when it runs out, the oldest segment is sent again.
+
+כל אות בעברית תופסת שני בתים ב-UTF-8, ולכן מקטע יכול להיגמר באמצע של אות.
+זאת לא בעיה: השרת מחבר בתים, לא אותיות, ורק בסוף קורא את הטקסט השלם.
+
+Congestion control answers one more question: how large should the window be?
+Nobody tells the sender the capacity of the network, so it has to guess. It starts
+with two segments and grows with every ACK. When a segment is lost it takes a step
+back, and then tries to grow again.
+
+CUBIC grows by a clock. It remembers the window in which the last loss happened,
+returns to it quickly, stays around it for a while, and only then tries more.
+Compound also looks at the delay. If the round trip time is close to the lowest
+one that was ever measured, the queues are empty, and there is room for more. If
+the round trip time rises, packets are waiting somewhere, and it is better to
+slow down before one of them is lost.
+
+At the end both sides calculate a fingerprint of the whole message, SHA-256, and
+compare. The number of segments can be right while the content is wrong, so only
+the same fingerprint on both sides means that the message really arrived.
+
+Try it: change the window to 1, or the loss to 0.1, and look at the time.
+A few more experiments that are worth a minute:
+
+  * maximum_msg_size:1      every segment carries one byte, and half of a letter
+  * window_size:64          a long message fills the window, a short one never does
+  * timeout:0.05            shorter than the round trip, so everything is sent twice
+  * dynamic message size:True   the server asks for smaller messages after a loss
+  * cc:compound             the same network and the same losses, another algorithm
+  * drop:SYN, DATA 3        lose exactly these messages, once
+
+The log of every run is saved, and the dashboard puts it next to the capture. If
+the two tell a different story, one of them is wrong, and that is where to look.
+
+Some numbers for the sceptics. A segment of 400 bytes travels in a UDP datagram
+with a short header that says which connection it belongs to, which number it has
+and which attempt this is. On the loopback interface the trip takes less than a
+millisecond, so the client adds a delay of 50 milliseconds by itself, give or take
+ten, and drops two percent of the segments before they reach the socket. What
+is dropped there never appears in the capture. Only the log knows about it.
+
+Good luck, and keep an eye on the ACK numbers.
