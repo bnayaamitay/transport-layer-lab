@@ -43,11 +43,20 @@ def _layout(**changes) -> dict:
     return {**BASE_LAYOUT, "legend": LEGEND, "margin": MARGIN, **changes}
 
 
-def _limit_line(fig: go.Figure, value: float, text: str, **place) -> None:
-    """A dashed line for a limit, with its name on it. Args: place: row / col in a figure with panels."""
+def _limit_line(fig: go.Figure, value: float, text: str, side: str = "top", **place) -> None:
+    """
+    A dashed line for a limit, with its name.
+
+    Args:
+        fig: the chart.
+        value: the height of the line.
+        text: its name.
+        side: "top" or "bottom": where the name is, above the line or below it.
+        place: row / col in a figure with panels.
+    """
     fig.add_hline(y=value, line=dict(color=COLOR_QUIET, width=1.5, dash="6px,4px"), layer="below",
                   annotation=dict(text=text, font_color=COLOR_QUIET, font_size=12),
-                  annotation_position="top right", **place)
+                  annotation_position=f"{side} right", **place)
 
 
 # ---------------------------------------------------------------------------
@@ -55,6 +64,7 @@ def _limit_line(fig: go.Figure, value: float, text: str, **place) -> None:
 # ---------------------------------------------------------------------------
 
 LINE_HEIGHT = 25                    # pixels between two moments
+TITLE_AT, LEGEND_AT, LADDER_AT = 42, 60, 104        # pixels from the top; the legend may take two rows
 ARROW = dict(symbol="arrow", angleref="previous")
 LADDER_STYLES = {                   # name in the legend -> (colour, marker at the end of the line)
     DATA: (COLOR_DATA, ARROW),
@@ -146,6 +156,8 @@ def ladder(table: pd.DataFrame) -> go.Figure:
         if row.source == "capture":
             marks = "".join(f" · <b>{mark}</b>" for mark in [row.marks] if mark and mark != "sent again")
             write(1.012, arrives, f"{row.time:.3f} s · frame {row.frame}{marks}", "middle right")
+        elif row.sender == "server":
+            write(1.012, leaves, f"{row.time:.3f} s · only in the log", "middle right")
 
     fig = go.Figure()
     for kind, (color, marker) in LADDER_STYLES.items():
@@ -163,8 +175,12 @@ def ladder(table: pd.DataFrame) -> go.Figure:
         fig.add_annotation(x=x, y=-0.9, text=f"<b>{name}</b>", showarrow=False, yanchor="bottom")
     fig.update_xaxes(visible=False, range=[-0.14, 1.72], fixedrange=True)
     fig.update_yaxes(visible=False, range=[len(moments) - 0.2, -2.2], fixedrange=True)
-    fig.update_layout(title="Message by message (time goes down, not to scale)",
-                      **_layout(height=LINE_HEIGHT * (len(moments) + 2) + 100))
+    height = LINE_HEIGHT * (len(moments) + 2) + LADDER_AT + 16
+    fig.update_layout(title=dict(text="Message by message (time goes down, not to scale)",
+                                 y=1 - TITLE_AT / height, yanchor="middle"),
+                      **_layout(height=height, margin={**MARGIN, "t": LADDER_AT},
+                                legend={**LEGEND, "yref": "container", "yanchor": "top",
+                                        "y": 1 - LEGEND_AT / height}))
     return fig
 
 
@@ -303,16 +319,20 @@ def round_trip_times(run: Run) -> go.Figure | None:
             if entry["rtt_ms"] is not None]
     if not acks:
         return None
-    lowest = min(entry["rtt_ms"] for entry in acks)
+    times = [entry["rtt_ms"] for entry in acks]
+    lowest, highest = min(times), max(times)
+    room = 0.2 * max(1.0, highest - lowest)         # an empty place below the line, for its name
     fig = go.Figure(go.Scatter(
-        x=[entry["time"] - run.start for entry in acks], y=[entry["rtt_ms"] for entry in acks],
+        x=[entry["time"] - run.start for entry in acks], y=times,
         name="RTT", mode="markers", customdata=[entry["ack"] for entry in acks],
         marker=dict(color=ALGORITHM_COLORS[transport.algorithm(run)], opacity=0.55,
                     size=5 if len(acks) > 150 else 9),
         hovertemplate="M%{customdata}: %{y:.1f} ms<br>%{x:.3f} s<extra></extra>"))
-    _limit_line(fig, lowest, f"baseRTT: {lowest:.1f} ms")
+    _limit_line(fig, lowest, f"baseRTT: {lowest:.1f} ms", side="bottom")
     fig.update_layout(title="Round trip time of every segment", xaxis=_time_axis(run),
-                      yaxis_title="Milliseconds", showlegend=False, **_layout(height=300))
+                      yaxis_title="Milliseconds", showlegend=False,
+                      **_layout(height=300, margin={**MARGIN, "t": 60}))
+    fig.update_yaxes(range=[lowest - room, highest + room / 2])
     return fig
 
 

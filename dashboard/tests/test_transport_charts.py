@@ -60,6 +60,24 @@ def test_a_message_that_waited_in_the_network_is_drawn_as_a_slope():
     assert without[0] == without[1]                  # the capture knows only one moment
 
 
+def test_an_event_of_the_server_has_its_time_too():
+    table = transport.timeline(real_run("7_lost_handshake"))
+    lost = table[(table["type"] == "DROPPED") & (table["sender"] == "server")]
+    assert list(lost["details"]) == ["SYN/ACK", "FIN/ACK"]
+    written = texts(charts.ladder(table))
+    for time in lost["time"]:
+        assert f"{time:.3f} s · only in the log" in written
+
+
+def test_the_legend_of_the_ladder_does_not_cover_the_title():
+    """It has six names, so in a narrow window it takes two rows."""
+    layout = charts.ladder(transport.timeline(real_run("2_controlled_loss"))).layout
+    assert (layout.legend.yref, layout.legend.yanchor) == ("container", "top")     # it grows down
+    title, legend = ((1 - place.y) * layout.height for place in (layout.title, layout.legend))
+    assert legend - title >= 12                      # pixels from the middle of the title
+    assert layout.margin.t - legend >= 2 * 19        # two rows, above the first message
+
+
 # ---------------------------------------------------------------------------
 # Over time
 # ---------------------------------------------------------------------------
@@ -102,6 +120,15 @@ def test_the_two_windows_of_compound_are_shown_separately():
 def test_the_round_trip_time():
     traces = series(charts.round_trip_times(real_run("4_compound")))
     assert min(traces["RTT"].y) == transport.summary(real_run("4_compound"))["min_rtt_ms"]
+
+
+def test_the_name_of_the_base_rtt_line_is_not_covered_by_points():
+    figure = charts.round_trip_times(real_run("3_cubic"))
+    label, (bottom, top) = figure.layout.annotations[0], figure.layout.yaxis.range
+    lowest, highest = min(series(figure)["RTT"].y), max(series(figure)["RTT"].y)
+    assert label.yanchor == "top"                                # it hangs below the line
+    assert (lowest - bottom) / (top - bottom) > 0.1              # and there is an empty place for it
+    assert highest < top
 
 
 @pytest.mark.parametrize("name", ["2_controlled_loss", "9_broken_timeout"])
