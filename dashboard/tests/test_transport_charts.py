@@ -104,6 +104,22 @@ def test_the_round_trip_time():
     assert min(traces["RTT"].y) == transport.summary(real_run("4_compound"))["min_rtt_ms"]
 
 
+@pytest.mark.parametrize("name", ["2_controlled_loss", "9_broken_timeout"])
+def test_the_charts_of_a_run_have_the_same_time_axis(name):
+    """Then a cut of the window is exactly below the segment that was lost."""
+    run = real_run(name)
+    first, *others = [chart(run).layout.xaxis.range for chart in (
+        charts.segments_over_time, charts.window_over_time, charts.round_trip_times)]
+    assert others == [first, first]
+    assert first[0] <= 0 and first[1] >= run.messages["time"].max()
+
+
+def test_the_window_is_drawn_until_the_closing():
+    """After the first ACK this run gets no new one, but the window is there for 3 more seconds."""
+    line = series(charts.window_over_time(real_run("9_broken_timeout")))["CUBIC"]
+    assert max(line.x) > 3
+
+
 def test_a_run_without_a_log_has_no_window_chart():
     run = real_run("1_no_loss", change_client_log=no_log)
     assert charts.window_over_time(run) is None
@@ -118,6 +134,7 @@ def test_two_runs_side_by_side():
     windows = charts.compare_windows(runs)
     assert {"CUBIC", "Compound TCP"} <= set(series(windows))
     assert windows.layout.yaxis.range == windows.layout.yaxis2.range      # the same scale
+    assert windows.layout.xaxis2.range[1] >= 14.4                         # as long as the slower run
     progress = series(charts.compare_progress(runs))
     assert max(progress["CUBIC"].y) == max(progress["Compound TCP"].y) == 400
     assert max(progress["CUBIC"].x) > max(progress["Compound TCP"].x)

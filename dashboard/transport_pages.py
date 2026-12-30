@@ -29,8 +29,8 @@ BADGES = {checks.PASS: ":green-badge[:material/check: PASS]",
 LADDER_ROWS = 30                    # more than this is not readable as one picture
 ROWS_BEFORE_EVENT = 4               # what is shown above the event that was chosen
 
-MESSAGE_COLUMNS = ["frame", "time", "clock", "sender", "type", "seq", "ack", "attempt", "part", "size",
-                   "length", "max_msg_size", "marks", "source"]
+MESSAGE_COLUMNS = ["frame", "time", "clock", "sender", "type", "seq", "ack", "size", "marks", "attempt",
+                   "part", "length", "max_msg_size", "source"]
 SECONDS = st.column_config.NumberColumn("time (s)", format="%.6f",
                                         help="Seconds since the first message, like in Wireshark")
 
@@ -109,7 +109,7 @@ def _show_checks(results: list[checks.Check]) -> None:
     st.markdown(f"#### Automatic checks · {passed} of {len(results)} passed")
     with st.container(border=True):
         for check in results:
-            status, name, text, button = st.columns([1.2, 1.7, 6, 1.2], vertical_alignment="center")
+            status, name, text, button = st.columns([1.3, 2.3, 5.2, 1.5], vertical_alignment="center")
             status.markdown(BADGES[check.status])
             name.markdown(f"**{check.name}**", help=check.question)
             text.markdown(check.explanation)

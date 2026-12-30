@@ -25,13 +25,14 @@ GRID = "rgba(60, 60, 67, .12)"
 
 # Transparent backgrounds, so the charts sit on the page's glass cards.
 BASE_LAYOUT = dict(
-    margin=dict(l=10, r=10, t=48, b=10),
+    margin=dict(l=22, r=26, t=48, b=10),        # the card around a chart has no padding of its own
     hoverlabel=dict(font_size=13, font_family=FONT, bgcolor="white", bordercolor=GRID),
     height=340,
     paper_bgcolor="rgba(0,0,0,0)",
     plot_bgcolor="rgba(0,0,0,0)",
     font=dict(family=FONT, color="#1D1D1F", size=13),
     title_font=dict(size=16, color="#1D1D1F"),
+    title_pad=dict(l=20),
     # axis colours go in a template, so charts can still pass their own xaxis / yaxis
     template=go.layout.Template(layout=dict(
         xaxis=dict(gridcolor=GRID, zerolinecolor=GRID, linecolor=GRID, automargin=True),

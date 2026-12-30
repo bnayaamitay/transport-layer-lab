@@ -73,7 +73,17 @@ h2, h3, h4 { font-weight: 650 !important; letter-spacing: -.02em; }
 [data-testid="stMetric"]:hover { transform: translateY(-2px); }
 [data-testid="stMetricLabel"] p { font-size: 13px; color: var(--ink-2); font-weight: 500; }
 [data-testid="stMetricValue"] { font-weight: 650; letter-spacing: -.02em; font-size: 1.35rem; }
-[data-testid="stPlotlyChart"] { padding: 10px 12px; overflow: hidden; }
+/* a row of six cards becomes two rows of three when there is no room for the words */
+@media (max-width: 1420px) {
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(6) [data-testid="stMetric"]) {
+    flex-wrap: wrap;
+  }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(6) [data-testid="stMetric"])
+    > [data-testid="stColumn"] { flex: 1 1 calc(33.3% - 1rem); min-width: calc(33.3% - 1rem); }
+}
+/* no padding on the sides: Streamlit draws the chart as wide as the card, so padding would cut its
+   right edge. The margins are in BASE_LAYOUT (charts.py). */
+[data-testid="stPlotlyChart"] { padding: 10px 0; overflow: hidden; }
 [data-testid="stDataFrame"] {
   border-radius: var(--r-md); overflow: hidden;
   box-shadow: var(--glass-shadow); border: 1px solid var(--glass-line);
