@@ -41,6 +41,7 @@ QUOTES = "\"'\u201c\u201d"          # straight quotes, and the curly ones editor
 
 # One message to drop on purpose: ("DATA", 3), or ("SYN", None) when it has no number.
 Drop = Tuple[str, Optional[int]]
+NO_DROPS = "none"                               # how an empty list is written and read
 
 
 class BadSetting(ValueError):
@@ -122,9 +123,12 @@ def _parse_drop(text: str) -> Tuple[Drop, ...]:
         text: message types separated by commas. DATA is followed by its
               sequence number, and an ACK of data by its ACK number, e.g.
               "SYN, DATA 3, ACK 5". ACK alone is the one that ends the handshake.
+              "none" is an empty list.
     Returns:
         One (type, number) pair per item, e.g. (("SYN", None), ("DATA", 3)).
     """
+    if text.strip().lower() == NO_DROPS:
+        return ()
     drops = []
     for item in filter(None, (part.strip() for part in text.split(","))):
         msg_type, _, number_text = item.upper().partition(" ")
@@ -141,7 +145,7 @@ def _parse_drop(text: str) -> Tuple[Drop, ...]:
 def drop_to_text(drop: Sequence[Drop]) -> str:
     """(("SYN", None), ("DATA", 3)) -> "SYN, DATA 3", for the log."""
     return ", ".join(msg_type if number is None else f"{msg_type} {number}"
-                     for msg_type, number in drop) or "none"
+                     for msg_type, number in drop) or NO_DROPS
 
 
 class Option(NamedTuple):
@@ -255,7 +259,7 @@ def ask_user(names: Sequence[str], ask: Callable[[str], str]) -> Dict[str, Any]:
             continue                                   # a file was chosen, nothing to type
         default = getattr(Settings, name)
         hint = {"message": "Enter to type a message instead", "text": "",
-                "drop": "none"}.get(name, default)
+                "drop": NO_DROPS}.get(name, default)
         while name not in values:
             answer = ask(f"{name} - {OPTIONS[name].help} [{hint}]: ").strip().strip(QUOTES)
             try:
