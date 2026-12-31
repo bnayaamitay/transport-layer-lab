@@ -163,7 +163,7 @@ protocol (e.g. TLS) they are shown as not available, with the reason.
 1. **The AI does not receive the PCAP file.** Our code extracts the data and sends only structured JSON: a capture summary, the transactions table, TLS connections, the selected stream, and for our protocol (V3) the settings and the numbers of the run, the answers of the checks, and every loss, timeout and retransmission. A TCP stream is attached by writing its number in the question ("stream 23") or by selecting its row in the TCP tab.
 2. **Precomputed facts** (`precomputed_facts`): the slowest request, status code counts, requests per host, and more are computed in Python, so the model doesn't need to do calculations over long tables.
 3. **Structured output**: the model returns JSON with `answer`, `evidence`, `confidence`, and `caveats`.
-4. **Evidence verification**: for every frame the model cites, we check that it exists and that the timestamp matches. ✅ / ⚠️ / ❌ are shown, and if any evidence is wrong the confidence drops to low.
+4. **Evidence verification**: for every frame the model cites, we check that it exists and that the timestamp matches. A loss or a timeout has no frame, so it is checked against the log by its time. ✅ / ⚠️ / ❌ are shown, and if any evidence is wrong the confidence drops to low.
 5. **Model**: `gemini-3.5-flash-lite`, a lightweight "lite" model that is economical with tokens. If Google is overloaded (error 503), the request is automatically retried up to 3 times, and each attempt is limited to 25 seconds (configured via `DEFAULT_MODEL` in `ai_assistant.py`).
 6. **Privacy**: email addresses and phone numbers are masked before sending (can be turned off in the sidebar).
 

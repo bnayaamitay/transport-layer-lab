@@ -42,6 +42,7 @@ MAX_RUNS_IN_CONTEXT = 3
 MAX_RUN_EVENTS_IN_CONTEXT = 100
 MAX_CHECK_EVIDENCE_IN_CONTEXT = 10
 TIMESTAMP_TOLERANCE_S = 0.002   # allowed difference when checking a cited timestamp
+NOT_CHECKED = "⚠️ not checked: no frame and no time"
 
 SYSTEM_PROMPT = """You are a network-traffic analyst helping someone understand a packet capture.
 
@@ -64,13 +65,15 @@ RULES:
 8. "reliable_udp_runs", if it is there, is a transfer with our own reliable protocol over UDP.
    M5 is the segment with sequence number 5. An event whose frame is null happened inside the
    program and is known only from its log: a message that was dropped before it reached the
-   network, or a timeout. Mention it with its time, but cite only rows that have a frame.
+   network, or a timeout. To cite it, write null as the frame and copy its time exactly.
+   The settings and the numbers of a run are not events. Do not put them in the evidence:
+   cite frames or events that show them, and if there are none leave the evidence empty.
 
 Return ONLY a JSON object with this exact structure:
 {
   "answer": "the answer, short and precise (markdown allowed)",
   "evidence": [
-    {"frame": <int>, "timestamp_s": <float seconds from capture start or null>,
+    {"frame": <int, or null for an event of the log>, "timestamp_s": <float seconds from capture start or null>,
      "description": "what this frame shows"}
   ],
   "confidence": "high" | "medium" | "low",
@@ -538,19 +541,55 @@ def parse_model_reply(text: str) -> AiAnswer:
     )
 
 
-def _check_evidence(item: dict, packets: pd.DataFrame) -> tuple[int | None, dict]:
+def _log_events(analysis: CaptureAnalysis) -> list[tuple[float, str]]:
+    """The time (from the start of the capture) and the text of every event that has no frame."""
+    events = []
+    for run in analysis.runs[:MAX_RUNS_IN_CONTEXT]:
+        offset = run.start - analysis.packets["time"].iloc[0]
+        timeline = transport.timeline(run)
+        events += [(float(event.time + offset), event.marks)
+                   for event in timeline[timeline["frame"].isna()].itertuples()]
+    return events
+
+
+def _check_log_evidence(cited_time, log_events: list[tuple[float, str]]) -> dict:
+    """
+    Check evidence without a frame: a loss or a timeout, which only the log knows.
+
+    Args:
+        cited_time: the time the model gave. It is the only thing that identifies the event.
+        log_events: the result of _log_events().
+    Returns:
+        A verification row, with the status "✅ verified in the log", NOT_CHECKED or "❌ invalid frame".
+    """
+    if cited_time is None:
+        return {"frame": None, "status": NOT_CHECKED, "real_time_s": None, "real_info": ""}
+    if isinstance(cited_time, (int, float)) and not isinstance(cited_time, bool) and log_events:
+        time, what = min(log_events, key=lambda event: abs(event[0] - cited_time))
+        if abs(time - cited_time) <= TIMESTAMP_TOLERANCE_S:
+            return {"frame": None, "status": "✅ verified in the log",
+                    "real_time_s": round(time, 6), "real_info": f"log  {what}"}
+    return {"frame": None, "status": "❌ invalid frame", "real_time_s": None, "real_info": ""}
+
+
+def _check_evidence(item: dict, packets: pd.DataFrame,
+                    log_events: list[tuple[float, str]] | None) -> tuple[int | None, dict]:
     """
     Check one piece of evidence the model cited.
 
     Args:
         item: {"frame", "timestamp_s", "description"} from the model.
         packets: the packet table, indexed by frame number.
+        log_events: the events that have no frame, from _log_events(). None for a capture
+            without our protocol, where everything has a frame.
     Returns:
         (the cited frame number, or None if it is not a number;
          a verification row: frame, status, real_time_s, real_info).
-        The status is "✅ verified", "⚠️ timestamp mismatch (...)",
-        "❌ frame does not exist" or "❌ invalid frame".
+        The status is "✅ verified", "✅ verified in the log", "⚠️ timestamp mismatch (...)",
+        NOT_CHECKED, "❌ frame does not exist" or "❌ invalid frame".
     """
+    if item.get("frame") is None and log_events is not None:
+        return None, _check_log_evidence(item.get("timestamp_s"), log_events)
     try:
         frame = int(item.get("frame"))
     except (TypeError, ValueError):
@@ -573,25 +612,28 @@ def _check_evidence(item: dict, packets: pd.DataFrame) -> tuple[int | None, dict
 
 def verify_evidence(result: AiAnswer, analysis: CaptureAnalysis) -> AiAnswer:
     """
-    Check the model's evidence against the real packet table.
+    Check the model's evidence against the real packet table, and against the logs.
 
     Args:
         result: the parsed answer (its verification and warnings are filled in).
         analysis: the analysed capture.
     Returns:
-        The same answer, with one verification row per cited frame, warnings, and
-        confidence lowered to "low" if some evidence is invalid.
+        The same answer, with one verification row per cited frame or log event, warnings, and
+        confidence lowered to "low" if some evidence is invalid, and to "medium" at most
+        if some of it could not be checked.
 
     Pseudocode:
         for every cited frame: does it exist? does the cited time match its real time?
+        for every cited event without a frame: did the log write an event at this time?
         warn about frame numbers in the answer text that do not exist
         warn if there is no evidence at all
         if any evidence is invalid: warn and set confidence to "low"
     """
     packets = analysis.packets.set_index("frame")
+    log_events = _log_events(analysis) if analysis.runs else None
     cited = set()
     for item in result.evidence:
-        frame, verification = _check_evidence(item, packets)
+        frame, verification = _check_evidence(item, packets, log_events)
         if frame is not None:
             cited.add(frame)
         result.verification.append(verification)
@@ -605,6 +647,10 @@ def verify_evidence(result: AiAnswer, analysis: CaptureAnalysis) -> AiAnswer:
     if any(v["status"].startswith("❌") for v in result.verification):
         result.warnings.append("Some cited evidence is invalid - the answer may be hallucinated.")
         result.confidence = "low"
+    elif any(v["status"] == NOT_CHECKED for v in result.verification):
+        result.warnings.append("Some evidence has no frame and no time, so it was not checked.")
+        if result.confidence == "high":
+            result.confidence = "medium"
     return result
 
 
