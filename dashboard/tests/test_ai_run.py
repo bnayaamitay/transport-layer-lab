@@ -61,6 +61,43 @@ def test_every_frame_that_the_ai_gets_passes_the_verification(name):
     assert {row["status"] for row in result.verification} == {"✅ verified"}
 
 
+@pytest.mark.parametrize("name", ["2_controlled_loss", "4_compound", "9_broken_timeout"])
+def test_a_loss_or_a_timeout_is_verified_against_the_log(name):
+    """These events have no frame. A correct answer about them must not be called a hallucination."""
+    analysis = analysis_of(name)
+    events = build_context(analysis)["reliable_udp_runs"][0]["events"]
+    evidence = [{"frame": None, "timestamp_s": event["time_s"]} for event in events if event["frame"] is None]
+    assert evidence
+    result = verify_evidence(AiAnswer("", evidence, "high"), analysis)
+    assert {row["status"] for row in result.verification} == {"✅ verified in the log"}
+    assert (result.confidence, result.warnings) == ("high", [])
+
+
+def test_the_log_row_says_what_really_happened():
+    analysis = analysis_of("2_controlled_loss")
+    events = build_context(analysis)["reliable_udp_runs"][0]["events"]
+    timer = next(event for event in events if "timer of M12" in event["what"])
+    result = verify_evidence(AiAnswer("", [{"frame": None, "timestamp_s": timer["time_s"]}]), analysis)
+    assert result.verification[0]["real_info"] == "log  the timer of M12 ran out after 1 s"
+
+
+@pytest.mark.parametrize("time", [0.9, "soon", True])
+def test_an_event_that_is_not_in_the_log_is_still_invalid(time):
+    result = verify_evidence(AiAnswer("", [{"frame": None, "timestamp_s": time}], "high"),
+                             analysis_of("2_controlled_loss"))
+    assert result.verification[0]["status"].startswith("❌")
+    assert result.confidence == "low" and result.warnings
+
+
+def test_evidence_without_a_frame_and_without_a_time_is_reported_as_not_checked():
+    """The model sometimes cites a number of the summary. It may be right, but nothing was verified."""
+    evidence = [{"frame": 26, "timestamp_s": None}, {"frame": None, "timestamp_s": None}]
+    result = verify_evidence(AiAnswer("", evidence, "high"), analysis_of("2_controlled_loss"))
+    assert [row["status"] for row in result.verification] == ["✅ verified", "⚠️ not checked: no frame and no time"]
+    assert result.confidence == "medium"
+    assert result.warnings == ["Some evidence has no frame and no time, so it was not checked."]
+
+
 @pytest.mark.parametrize("name", ["3_cubic", "4_compound"])
 def test_a_long_run_is_short_in_the_context(name):
     context = build_context(analysis_of(name))
