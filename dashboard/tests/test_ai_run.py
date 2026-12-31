@@ -9,7 +9,7 @@ import json
 import pytest
 
 from helpers import analyze_pcap, capture_path, transport
-from ai_assistant import AiAnswer, build_context, verify_evidence
+from ai_assistant import AiAnswer, build_context, build_prompt, verify_evidence
 
 
 def analysis_of(name):
@@ -109,3 +109,10 @@ def test_a_long_run_is_short_in_the_context(name):
 
 def test_a_capture_without_our_protocol_has_no_runs():
     assert "reliable_udp_runs" not in build_context(analyze_pcap(capture_path("scenario2_server_proxy.pcapng")))
+
+
+@pytest.mark.parametrize("question, language", [
+    ("How many timeouts were there?", "not Hebrew"), ("כמה timeouts היו?", "in Hebrew")])
+def test_the_prompt_ends_with_the_language_of_the_answer(question, language):
+    last = build_prompt(question, "{}").splitlines()[-1]
+    assert language in last

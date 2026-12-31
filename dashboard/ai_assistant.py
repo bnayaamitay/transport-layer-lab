@@ -60,7 +60,7 @@ RULES:
 5. Every answer must cite evidence: the frame numbers (and their timestamps) that support it.
    Only cite frames that appear in the context.
 6. If the context does not contain enough information, say so clearly and set confidence to "low".
-7. Answer in the same language as the question (Hebrew question -> Hebrew answer).
+7. Answer in the language that is written after the question.
    Keep technical terms (HTTP, frame, TCP, status code) in English.
 8. "reliable_udp_runs", if it is there, is a transfer with our own reliable protocol over UDP.
    M5 is the segment with sequence number 5. An event whose frame is null happened inside the
@@ -469,6 +469,22 @@ class AiAnswer:
     warnings: list[str] = field(default_factory=list)
 
 
+def build_prompt(question: str, context_json: str) -> str:
+    """
+    The context, the question, and the language of the answer.
+
+    The language is written after the question, because a general rule in the system prompt
+    was not enough: the model answered English questions in Hebrew.
+    """
+    if re.search(r"[\u0590-\u05FF]", question):
+        language = "in Hebrew"
+    else:
+        language = "in the same language as the question, which is not Hebrew"
+    return (f"CONTEXT (extracted from the capture):\n{context_json}\n\n"
+            f"QUESTION:\n{question}\n\n"
+            f"Write the answer, the descriptions and the caveats {language}.")
+
+
 def ask_gemini(question: str, context: dict, api_key: str,
                model: str = DEFAULT_MODEL, mask_pii: bool = True) -> AiAnswer:
     """
@@ -492,9 +508,6 @@ def ask_gemini(question: str, context: dict, api_key: str,
     if mask_pii:
         context_json = mask_personal_data(context_json)
 
-    prompt = (f"CONTEXT (extracted from the capture):\n{context_json}\n\n"
-              f"QUESTION:\n{question}")
-
     client = genai.Client(api_key=api_key,
                           http_options=types.HttpOptions(
                               timeout=REQUEST_TIMEOUT_S * 1000,
@@ -505,7 +518,7 @@ def ask_gemini(question: str, context: dict, api_key: str,
                                   attempts=4, initial_delay=1.0, max_delay=3.0)))
     response = client.models.generate_content(
         model=model,
-        contents=prompt,
+        contents=build_prompt(question, context_json),
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
             temperature=0.0,                       # deterministic, factual answers
