@@ -51,23 +51,58 @@ class Check:
 
 
 def _seen(row, what: str) -> dict:
-    """Evidence from the capture. Args: row: a row of run.messages; what: what it shows."""
+    """
+    Evidence from the capture.
+
+    Args:
+        row: a row of run.messages.
+        what: what it shows.
+    Returns:
+        One evidence row (see Answer).
+    """
     return {"frame": row.frame, "time": row.time, "what": what}
 
 
 def _logged(run: Run, entry: dict, what: str, frame: int | None = None) -> dict:
-    """Evidence from a log. Args: frame: the frame of the same message, if there is one."""
+    """
+    Evidence from a log.
+
+    Args:
+        run: the connection.
+        entry: the event.
+        what: what it shows.
+        frame: the frame of the same message, if there is one.
+    Returns:
+        One evidence row (see Answer).
+    """
     return {"frame": frame, "time": entry["time"] - run.start, "what": what}
 
 
 def _first(run: Run, msg_type: str, sender: str = ""):
-    """The first message of a type in the capture (of one side, if given), or None."""
+    """
+    Find the first message of a type in the capture.
+
+    Args:
+        run: the connection.
+        msg_type: e.g. SYN.
+        sender: "client" or "server" ("" = it does not matter).
+    Returns:
+        Its row in run.messages, or None.
+    """
     return next((row for row in run.messages.itertuples()
                  if row.type == msg_type and sender in ("", row.sender)), None)
 
 
 def _count(number: int, name: str) -> str:
-    """1, "segment" -> "1 segment"; 2, "segment" -> "2 segments"."""
+    """
+    A number with its noun, in singular or plural.
+
+    Args:
+        number: how many.
+        name: the noun in singular, e.g. "segment".
+    Returns:
+        "1 segment" or "2 segments".
+    """
     return f"{number} {name}" if number == 1 else f"{number} {name}s"
 
 
@@ -81,6 +116,11 @@ def _handshake(run: Run) -> Answer:
 
     The ACK of the client can be lost. Then the first DATA completes the handshake,
     because a client sends it only after it got the SYN/ACK.
+
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
 
     Pseudocode:
         no SYN                                        -> WARNING, the capture started later
@@ -122,34 +162,28 @@ def _sequence_numbers(run: Run) -> Answer:
     """
     Segments are numbered 0, 1, 2, ... and a number always means the same bytes.
 
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
+
     Pseudocode:
-        first transmissions must come in rising order
-        a retransmission must carry the same bytes as before
-        no number may be missing, up to the number of segments in FIN
+        first transmissions must come in rising order         (_order_problems)
+        a retransmission must carry the same bytes as before  (_order_problems)
+        no number may be missing, and none may be too large,
+        by the number of segments in FIN                      (_fin_problems)
     """
-    problems, first_seen, contents, highest_new = [], {}, {}, -1
+    first_seen = {}                                         # seq -> the first row that carries it
     for row in run.messages[run.messages["type"] == DATA].itertuples():
         first_seen.setdefault(row.seq, row)
-        if row.attempt == 1:
-            if row.seq < highest_new:
-                problems.append(_seen(row, f"M{row.seq} is new, but it comes after M{highest_new}"))
-            highest_new = max(highest_new, row.seq)
-        payload = run.raw[row.frame].payload
-        if not row.part and contents.setdefault(row.seq, payload) != payload:
-            problems.append(_seen(row, f"M{row.seq} carries other bytes than before"))
-
     fin = _first(run, FIN)
-    total = run.raw[fin.frame]["segments"] if fin else 0
-    if fin:
-        problems += [_seen(fin, f"FIN counts {_count(total, 'segment')}, but M{seq} never appears in "
-                                "the capture") for seq in range(total) if seq not in first_seen]
-        problems += [_seen(row, f"M{seq}, but FIN counts only {_count(total, 'segment')}")
-                     for seq, row in first_seen.items() if seq >= total]
+    problems = _order_problems(run) + (_fin_problems(run, fin, first_seen) if fin else [])
     if problems:
         return FAIL, "The segment numbers do not rise one by one with nothing missing.", problems
     if not fin:
         return WARNING, (f"{_count(len(first_seen), 'segment')} in the right order, but there is no "
                          "FIN, so the end of the run is missing."), []
+    total = run.raw[fin.frame]["segments"]
     if total == 0:
         return PASS, "The message is empty, so there are no segments.", []
 
@@ -162,32 +196,60 @@ def _sequence_numbers(run: Run) -> Answer:
                         for row in late]
 
 
+def _order_problems(run: Run) -> list[dict]:
+    """
+    Look for new segments that are out of order, and for a number that changed its content.
+
+    Args:
+        run: the connection.
+    Returns:
+        Evidence for every problem.
+    """
+    problems, contents, highest_new = [], {}, -1
+    for row in run.messages[run.messages["type"] == DATA].itertuples():
+        if row.attempt == 1:
+            if row.seq < highest_new:
+                problems.append(_seen(row, f"M{row.seq} is new, but it comes after M{highest_new}"))
+            highest_new = max(highest_new, row.seq)
+        payload = run.raw[row.frame].payload
+        if not row.part and contents.setdefault(row.seq, payload) != payload:
+            problems.append(_seen(row, f"M{row.seq} carries other bytes than before"))
+    return problems
+
+
+def _fin_problems(run: Run, fin, first_seen: dict) -> list[dict]:
+    """
+    Compare the segments that were seen with the number of segments in FIN.
+
+    Args:
+        run: the connection.
+        fin: the row of the FIN message.
+        first_seen: segment number -> the first row that carries it.
+    Returns:
+        Evidence for every segment that is missing, or that FIN does not count.
+    """
+    total = run.raw[fin.frame]["segments"]
+    counted = _count(total, "segment")
+    missing = [_seen(fin, f"FIN counts {counted}, but M{seq} never appears in the capture")
+               for seq in range(total) if seq not in first_seen]
+    not_counted = [_seen(row, f"M{seq}, but FIN counts only {counted}")
+                   for seq, row in first_seen.items() if seq >= total]
+    return missing + not_counted
+
+
 def _ack_numbers(run: Run) -> Answer:
     """
     Every DATA gets one ACK, with the highest segment that has nothing missing before it.
 
-    Pseudocode:
-        DATA               work out the right answer and remember it
-        ACK of the server  must be the oldest answer that is still expected
-                           (an answer that was skipped belongs to an ACK that was lost)
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
     """
     if run.messages["type"].iloc[0] != SYN:
         return WARNING, ("The capture started in the middle, so it is not known what the server "
                          "already had."), []
-    state, expected, problems, answered, unanswered = transport.ServerState(), deque(), [], 0, 0
-    for row in run.messages.itertuples():
-        state.follow(run.raw[row.frame])
-        if row.type == DATA:
-            expected.append(state.highest)
-        elif row.type == ACK and row.sender == "server":
-            if row.ack in expected:
-                while expected.popleft() != row.ack:
-                    unanswered += 1
-                answered += 1
-            else:
-                right = expected.popleft() if expected else state.highest
-                problems.append(_seen(row, f"ACK {row.ack}, but the right answer is ACK {right}"))
-    unanswered += len(expected)
+    answered, unanswered, problems = _match_acks(run)
     if problems:
         return FAIL, (f"{_count(len(problems), 'ACK')} with a wrong number. An ACK must carry the "
                       "highest segment that has nothing missing before it."), problems
@@ -202,12 +264,49 @@ def _ack_numbers(run: Run) -> Answer:
     return PASS, text, [_seen(row, f"duplicate ACK {row.ack}") for row in repeated]
 
 
+def _match_acks(run: Run) -> tuple[int, int, list[dict]]:
+    """
+    Find the DATA message that every ACK answers.
+
+    Args:
+        run: the connection, captured from its beginning.
+    Returns:
+        (how many DATA messages got the right ACK, how many got no ACK, evidence for
+        every ACK with a wrong number).
+
+    Pseudocode:
+        DATA               work out the right answer and remember it
+        ACK of the server  must be the oldest answer that is still expected
+                           (an answer that was skipped belongs to an ACK that was lost)
+    """
+    state, expected = transport.ServerState(), deque()
+    answered, unanswered, problems = 0, 0, []
+    for row in run.messages.itertuples():
+        state.follow(run.raw[row.frame])
+        if row.type == DATA:
+            expected.append(state.highest)
+        elif row.type == ACK and row.sender == "server":
+            if row.ack in expected:
+                while expected.popleft() != row.ack:
+                    unanswered += 1
+                answered += 1
+            else:
+                right = expected.popleft() if expected else state.highest
+                problems.append(_seen(row, f"ACK {row.ack}, but the right answer is ACK {right}"))
+    return answered, unanswered + len(expected), problems
+
+
 def _content(run: Run) -> Answer:
     """
     Rebuild the message from the capture and compare its SHA-256 with the one in FIN.
 
     This is done by the dashboard itself. The answer of the server, in FIN/ACK, is
     checked too.
+
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
     """
     fin, fin_ack = _first(run, FIN), _first(run, FIN_ACK)
     if fin is None:
@@ -240,58 +339,116 @@ def _content(run: Run) -> Answer:
 # Window and message size
 # ---------------------------------------------------------------------------
 
+@dataclass
+class _Limits:
+    """The three limits of the window, as they are known at one moment of the log."""
+    window_size: float = NO_LIMIT       # the user chose it
+    rwnd: float = NO_LIMIT              # the server announced it
+    congestion: float = NO_LIMIT        # the congestion window
+
+    def update(self, entry: dict) -> None:
+        """
+        Take a new limit from an event. Other events change nothing.
+
+        Args:
+            entry: the next event of the client log.
+        """
+        if entry["event"] == "START":
+            self.window_size = entry["window_size"]
+        elif entry["event"] == "CONNECTED":
+            self.rwnd = entry["rwnd"]
+        elif entry["event"] == "WINDOW":
+            self.congestion = max(int(entry["new"]), 1)
+
+    def smallest(self) -> float:
+        """The limit that counts. Returns: packets."""
+        return min(self.window_size, self.rwnd, self.congestion)
+
+
+def _most_without_ack(run: Run) -> int:
+    """
+    The window as the capture shows it.
+
+    Args:
+        run: the connection.
+    Returns:
+        The largest number of segments that were seen and not acknowledged yet.
+    """
+    most, highest_ack = 0, -1
+    for row in run.messages.itertuples():
+        if row.type == DATA:
+            most = max(most, row.seq - highest_ack)
+        elif row.type == ACK and row.sender == "server":
+            highest_ack = max(highest_ack, row.ack)
+    return most
+
+
+def _segments_in_flight(run: Run, limits: _Limits) -> tuple[int, list[dict], list[dict]]:
+    """
+    Count the segments in flight every time the client sent a new one.
+
+    Args:
+        run: the connection, with a client log.
+        limits: what is known before the log starts. It follows the log, so at the end
+            it has the last limits.
+    Returns:
+        (the most segments in flight, evidence for that moment, evidence for every
+        segment that was sent above the limit).
+
+    Pseudocode, for the events of the log:
+        START, CONNECTED, WINDOW  a limit changed
+        a new ACK                 everything up to it is not in flight any more
+        SEND, attempt 1           in flight = this segment - the last ACK;
+                                  compare it with the smallest limit
+    """
+    frames = transport.frames_by_identity(run)
+    highest_ack, most, most_seen, problems = -1, 0, [], []
+    for entry in run.client_log:
+        limits.update(entry)
+        if entry["event"] == "RECEIVED" and entry.get("status") == "new":
+            highest_ack = entry["ack"]
+        elif entry["event"] == "SEND" and entry["type"] == DATA and entry["attempt"] == 1:
+            in_flight = entry["seq"] - highest_ack
+            evidence = _logged(run, entry, f"M{entry['seq']}: {in_flight} in flight, the limit is "
+                                           f"{limits.smallest()} (window_size {limits.window_size}, "
+                                           f"congestion window {limits.congestion})",
+                               frames.get(identity(entry)))
+            if in_flight > limits.smallest():
+                problems.append(evidence)
+            if in_flight > most:
+                most, most_seen = in_flight, [evidence]
+    return most, most_seen, problems
+
+
 def _window(run: Run) -> Answer:
     """
     The client may not have more segments in flight than the smallest of three limits:
     the window that the user chose, rwnd of the server, and the congestion window.
 
-    Only the log shows when the client decided to send, so the count is done there. The
-    capture gives a second count: messages that were seen and not acknowledged yet.
+    Only the log shows when the client decided to send, so the count is done there
+    (_segments_in_flight). The capture gives a second count (_most_without_ack).
 
-    Pseudocode, for the events of the log:
-        CONNECTED       rwnd
-        WINDOW          the congestion window
-        a new ACK       everything up to it is not in flight any more
-        SEND, attempt 1 in flight = this segment - the last ACK; compare it with the limits
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
     """
-    unacknowledged, highest_ack = 0, -1
-    for row in run.messages.itertuples():
-        if row.type == DATA:
-            unacknowledged = max(unacknowledged, row.seq - highest_ack)
-        elif row.type == ACK and row.sender == "server":
-            highest_ack = max(highest_ack, row.ack)
     rwnd = next((message["rwnd"] for message in run.raw.values() if message.type == SYN_ACK), NO_LIMIT)
+    unacknowledged = _most_without_ack(run)
     in_capture = f"In the capture, at most {_count(unacknowledged, 'segment')} waited for an ACK."
     if unacknowledged > rwnd:
         return FAIL, f"{in_capture} The server allows {rwnd}.", []
     if not run.client_log:
         return WARNING, f"{in_capture} The window of the client is only in the log, and there is no log.", []
 
-    frames = transport.frames_by_identity(run)
-    chosen, congestion, highest_ack, most, most_seen, problems = NO_LIMIT, NO_LIMIT, -1, 0, [], []
-    for entry in run.client_log:
-        if entry["event"] == "START":
-            chosen = entry["window_size"]
-        elif entry["event"] == "CONNECTED":
-            rwnd = entry["rwnd"]
-        elif entry["event"] == "WINDOW":
-            congestion = max(int(entry["new"]), 1)
-        elif entry["event"] == "RECEIVED" and entry.get("status") == "new":
-            highest_ack = entry["ack"]
-        elif entry["event"] == "SEND" and entry["type"] == DATA and entry["attempt"] == 1:
-            in_flight, limit = entry["seq"] - highest_ack, min(chosen, rwnd, congestion)
-            evidence = _logged(run, entry, f"M{entry['seq']}: {in_flight} in flight, the limit is "
-                                           f"{limit} (window_size {chosen}, congestion window "
-                                           f"{congestion})", frames.get(identity(entry)))
-            if in_flight > limit:
-                problems.append(evidence)
-            if in_flight > most:
-                most, most_seen = in_flight, [evidence]
+    limits = _Limits(rwnd=rwnd)
+    most, most_seen, problems = _segments_in_flight(run, limits)
     if problems:
         return FAIL, (f"{_count(len(problems), 'segment')} left when the window was already "
                       "full."), problems
     return PASS, (f"At most {_count(most, 'segment')} in flight, and never more than the window at "
-                  f"that moment (window_size {chosen}, rwnd {rwnd}). {in_capture}"), most_seen
+                  f"that moment (window_size {limits.window_size}, rwnd {limits.rwnd}). "
+                  f"{in_capture}"), most_seen
 
 
 def _message_size(run: Run) -> Answer:
@@ -302,26 +459,14 @@ def _message_size(run: Run) -> Answer:
     down in that time, a large message can appear after the ACK that forbids it, and this
     is legal. So the capture is compared with the largest size so far, and the log with
     the size that the client knew when it sent the message.
-    """
-    problems, sizes, changes = [], [], []
-    for row in run.messages.itertuples():
-        announced = run.raw[row.frame].get("max_msg_size")
-        if announced and (not sizes or announced != sizes[-1]):
-            sizes.append(announced)
-            changes.append(_seen(row, f"{row.type}: up to {announced} bytes from now on"))
-        if row.type == DATA and sizes and row.size > max(sizes):
-            problems.append(_seen(row, f"M{row.seq} has {row.size} bytes, the server allows {max(sizes)}"))
 
-    frames, allowed = transport.frames_by_identity(run), NO_LIMIT
-    for entry in run.client_log:
-        if entry["event"] == "CONNECTED":
-            allowed = entry["max_msg_size"]
-        elif entry["event"] == "MAX_MSG_SIZE":
-            allowed = entry["new"]
-        elif entry["event"] == "SEND" and entry["type"] == DATA and entry["len"] > allowed:
-            problems.append(_logged(run, entry, f"M{entry['seq']} was sent with {entry['len']} bytes "
-                                                f"when the server allowed {allowed}",
-                                    frames.get(identity(entry))))
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
+    """
+    sizes, changes, problems = _sizes_in_capture(run)
+    problems += _too_large_in_log(run)
     if problems:
         return FAIL, "A message is larger than the server allows.", problems
     if not sizes:
@@ -341,6 +486,50 @@ def _message_size(run: Run) -> Answer:
     return PASS, text, changes
 
 
+def _sizes_in_capture(run: Run) -> tuple[list[int], list[dict], list[dict]]:
+    """
+    Follow the size that the server announces, and compare every DATA message with the
+    largest one so far.
+
+    Args:
+        run: the connection.
+    Returns:
+        (the sizes in the order they were announced, evidence for every change, evidence
+        for every message that is too large).
+    """
+    sizes, changes, problems = [], [], []
+    for row in run.messages.itertuples():
+        announced = run.raw[row.frame].get("max_msg_size")
+        if announced and (not sizes or announced != sizes[-1]):
+            sizes.append(announced)
+            changes.append(_seen(row, f"{row.type}: up to {announced} bytes from now on"))
+        if row.type == DATA and sizes and row.size > max(sizes):
+            problems.append(_seen(row, f"M{row.seq} has {row.size} bytes, the server allows {max(sizes)}"))
+    return sizes, changes, problems
+
+
+def _too_large_in_log(run: Run) -> list[dict]:
+    """
+    Compare every DATA message with the size that the client knew when it sent it.
+
+    Args:
+        run: the connection.
+    Returns:
+        Evidence for every message that is too large. Empty without a log.
+    """
+    frames, allowed, problems = transport.frames_by_identity(run), NO_LIMIT, []
+    for entry in run.client_log:
+        if entry["event"] == "CONNECTED":
+            allowed = entry["max_msg_size"]
+        elif entry["event"] == "MAX_MSG_SIZE":
+            allowed = entry["new"]
+        elif entry["event"] == "SEND" and entry["type"] == DATA and entry["len"] > allowed:
+            problems.append(_logged(run, entry, f"M{entry['seq']} was sent with {entry['len']} bytes "
+                                                f"when the server allowed {allowed}",
+                                    frames.get(identity(entry))))
+    return problems
+
+
 # ---------------------------------------------------------------------------
 # Timeout and congestion window
 # ---------------------------------------------------------------------------
@@ -349,23 +538,21 @@ def _timeouts(run: Run) -> Answer:
     """
     Every timeout must lead to a retransmission of the same message.
 
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
+
     Pseudocode:
-        for every TIMEOUT in the logs: look for the retransmission it caused -> FAIL if there is none
-        the client gave up after many attempts                               -> WARNING
-        a timer did not run for the whole timeout                            -> WARNING
-        the server already had a segment that was sent again                 -> WARNING
+        a timeout in the logs without the retransmission it must cause -> FAIL
+        the client gave up after many attempts                         -> WARNING
+        a timer did not run for the whole timeout                      -> WARNING
+        the server already had a segment that was sent again           -> WARNING
     """
     if not run.client_log:
         return WARNING, ("A timeout happens inside the program, so it is only in the log, and there "
                          "is no log."), []
-    proof, problems = [], []
-    for sender, log in (("client", run.client_log), ("server", run.server_log)):
-        for position, entry in enumerate(log):
-            following = log[position + 1:]
-            gave_up = following and following[0]["event"] == "ERROR"
-            if entry["event"] == "TIMEOUT" and not gave_up:
-                found, evidence = _find_retransmission(run, sender, entry, following)
-                (proof if found else problems).append(evidence)
+    proof, problems = _follow_timeouts(run)
     if problems:
         return FAIL, "A timeout did not lead to a retransmission.", problems
 
@@ -389,6 +576,28 @@ def _timeouts(run: Run) -> Answer:
     return PASS, text, proof
 
 
+def _follow_timeouts(run: Run) -> tuple[list[dict], list[dict]]:
+    """
+    Look for the retransmission of every timeout, in the logs of both sides.
+
+    The last timeout before the program gave up is skipped: nothing is sent after it.
+
+    Args:
+        run: the connection.
+    Returns:
+        (evidence for the timeouts that were handled, evidence for the others).
+    """
+    proof, problems = [], []
+    for sender, log in (("client", run.client_log), ("server", run.server_log)):
+        for position, entry in enumerate(log):
+            following = log[position + 1:]
+            gave_up = following and following[0]["event"] == "ERROR"
+            if entry["event"] == "TIMEOUT" and not gave_up:
+                found, evidence = _find_retransmission(run, sender, entry, following)
+                (proof if found else problems).append(evidence)
+    return proof, problems
+
+
 def _find_retransmission(run: Run, sender: str, timeout: dict,
                          following: list[dict]) -> tuple[bool, dict]:
     """
@@ -402,6 +611,12 @@ def _find_retransmission(run: Run, sender: str, timeout: dict,
     Returns:
         (was it found, evidence). The copy must be in the capture, unless the log says
         that this copy was dropped too.
+
+    Pseudocode:
+        the next time the log sends (or drops) the same message must be because of a timeout
+        this copy, with the same attempt number, is in the capture -> found
+        the log says that this copy was dropped                    -> found
+        otherwise                                                  -> not found
     """
     name = transport.name_of(timeout)
     copies = [entry for entry in following if entry["event"] in ("SEND", "DROPPED")
@@ -449,12 +664,13 @@ def _wrong_timers(run: Run) -> list[dict]:
 
 def _congestion_window(run: Run) -> Answer:
     """
-    Every change of the congestion window must follow the rules of the algorithm.
+    Every change of the congestion window must follow the rules of the algorithm
+    (the rules are in _rule_broken_by).
 
-        any change   starts from the value that the change before it left
-        loss         keeps 70% (CUBIC) or 50% (Compound) of the window
-        timeout      goes back to 1
-        slow start   adds at most 1 for an ACK
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
     """
     changes = transport.events(run, "WINDOW")
     start = next(iter(transport.events(run, "START")), None)
@@ -462,19 +678,10 @@ def _congestion_window(run: Run) -> Answer:
         return WARNING, "The congestion window is inside the client, so it is only in the log.", []
     keeps, problems, previous = LOSS_KEEPS[start["cc"]], [], None
     for change in changes:
-        old, new, cause = change["old"], change["new"], change["cause"]
-        wrong = ""
-        if previous is not None and abs(old - previous) > ROUNDING:
-            wrong = f"starts from {old:g}, but the window was {previous:g}"
-        elif cause == "loss" and abs(new - max(keeps * old, 1)) > ROUNDING:
-            wrong = f"{old:g} -> {new:g}, and it should be {max(keeps * old, 1):g}"
-        elif cause == "timeout" and new != 1:
-            wrong = f"{old:g} -> {new:g}, and it should be 1"
-        elif cause == "slow start" and new - old > 1 + ROUNDING:
-            wrong = f"{old:g} -> {new:g}, more than 1 for one ACK"
-        if wrong:
-            problems.append(_logged(run, change, f"{cause}: {wrong}"))
-        previous = new
+        mistake = _rule_broken_by(change, previous, keeps)
+        if mistake:
+            problems.append(_logged(run, change, f"{change['cause']}: {mistake}"))
+        previous = change["new"]
     if problems:
         return FAIL, "A change of the window does not follow the rules of the algorithm.", problems
     if len(changes) == 1:                                           # only the start value
@@ -490,9 +697,51 @@ def _congestion_window(run: Run) -> Answer:
                              f"{change['new']:g}") for change in cuts]
 
 
+def _rule_broken_by(change: dict, previous: float | None, keeps: float) -> str:
+    """
+    Compare one change of the window with the rules.
+
+        any change   starts from the value that the change before it left
+        loss         keeps 70% (CUBIC) or 50% (Compound) of the window, but at least 1
+        timeout      goes back to 1
+        slow start   adds at most 1 for an ACK
+
+    Args:
+        change: a WINDOW event of the log.
+        previous: the window after the change before it (None = this is the first one).
+        keeps: the part of the window that the algorithm keeps after a loss.
+    Returns:
+        What is wrong, or "" if the change is right.
+    """
+    old, new, cause = change["old"], change["new"], change["cause"]
+    after_loss = max(keeps * old, 1)
+    if previous is not None and abs(old - previous) > ROUNDING:
+        return f"starts from {old:g}, but the window was {previous:g}"
+    if cause == "loss" and abs(new - after_loss) > ROUNDING:
+        return f"{old:g} -> {new:g}, and it should be {after_loss:g}"
+    if cause == "timeout" and new != 1:
+        return f"{old:g} -> {new:g}, and it should be 1"
+    if cause == "slow start" and new - old > 1 + ROUNDING:
+        return f"{old:g} -> {new:g}, more than 1 for one ACK"
+    return ""
+
+
 # ---------------------------------------------------------------------------
 # The two sources against each other
 # ---------------------------------------------------------------------------
+
+def _message_name(key: tuple[int, int, str]) -> str:
+    """
+    Write the identity of a message as text.
+
+    Args:
+        key: (seq, attempt, part), e.g. (5, 2, "").
+    Returns:
+        For example "M5 attempt 2".
+    """
+    seq, attempt, part = key
+    return f"M{seq} attempt {attempt}" + (f" part {part}" if part else "")
+
 
 def _log_and_capture(run: Run) -> Answer:
     """
@@ -501,6 +750,11 @@ def _log_and_capture(run: Run) -> Answer:
         WIRE in the log       the message must be in the capture
         DROPPED in the log    the message must not be there
         DATA in the capture   the log must know about it
+
+    Args:
+        run: the connection.
+    Returns:
+        (status, explanation, evidence).
     """
     if not run.client_log:
         return WARNING, "There is no log to compare with, so losses cannot be verified.", []
@@ -509,15 +763,11 @@ def _log_and_capture(run: Run) -> Answer:
     dropped = {identity(entry): entry for entry in transport.events(run, "DROPPED", type=DATA)}
     rows = {row.frame: row for row in run.messages.itertuples()}
 
-    def name(key: tuple[int, int, str]) -> str:
-        """(5, 2, "") -> "M5 attempt 2"."""
-        return f"M{key[0]} attempt {key[1]}" + (f" part {key[2]}" if key[2] else "")
-
-    problems = [_seen(rows[frames[key]], f"{name(key)} was dropped, but it is in the capture")
+    problems = [_seen(rows[frames[key]], f"{_message_name(key)} was dropped, but it is in the capture")
                 for key in sorted(dropped.keys() & frames.keys())]
-    problems += [_seen(rows[frames[key]], f"{name(key)} is in the capture, but not in the log")
+    problems += [_seen(rows[frames[key]], f"{_message_name(key)} is in the capture, but not in the log")
                  for key in sorted(frames.keys() - sent.keys() - dropped.keys())]
-    problems += [_logged(run, sent[key], f"{name(key)} was sent, but it is not in the capture")
+    problems += [_logged(run, sent[key], f"{_message_name(key)} was sent, but it is not in the capture")
                  for key in sorted(sent.keys() - frames.keys())]
     if problems:
         return FAIL, "The log and the capture do not tell the same story.", problems
@@ -526,7 +776,7 @@ def _log_and_capture(run: Run) -> Answer:
     difference = transport.clock_difference_ms(run)
     if difference is not None:
         text += f" The two clocks agree to {abs(difference):.1f} ms."
-    return PASS, text, [_logged(run, entry, f"{name(key)} was dropped ({entry['cause']}), and it is "
+    return PASS, text, [_logged(run, entry, f"{_message_name(key)} was dropped ({entry['cause']}), and it is "
                                             "not in the capture") for key, entry in dropped.items()]
 
 
@@ -561,5 +811,12 @@ def run_checks(run: Run) -> list[Check]:
 
 
 def overall(results: list[Check]) -> str:
-    """The worst status of all the checks."""
+    """
+    The worst status of all the checks.
+
+    Args:
+        results: from run_checks.
+    Returns:
+        FAIL if any check failed, else WARNING if there is any, else PASS.
+    """
     return max((check.status for check in results), key=[PASS, WARNING, FAIL].index)
