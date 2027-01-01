@@ -72,7 +72,7 @@ def traffic_over_time(packets: pd.DataFrame) -> go.Figure:
     bins = (packets["rel_time"] // bin_size) * bin_size
     volume = packets.groupby(bins).agg(bytes=("length", "sum"), packets=("frame", "count"))
     # include empty bins so quiet periods are visible as zero
-    full_index = pd.Index([i * bin_size for i in range(int(duration // bin_size) + 1)])
+    full_index = pd.Index([number * bin_size for number in range(int(duration // bin_size) + 1)])
     volume = volume.reindex(full_index, fill_value=0)
 
     fig = go.Figure(go.Scatter(
@@ -127,8 +127,8 @@ def response_times(transactions: pd.DataFrame) -> go.Figure:
         are red and labelled, so colour is not the only signal.
     """
     rows = transactions.copy()
-    rows["label"] = [f"#{tx_id} {method} {host}{(path or '')[:30]}"
-                     for tx_id, method, host, path
+    rows["label"] = [f"#{number} {method} {host}{(path or '')[:30]}"
+                     for number, method, host, path
                      in zip(rows["id"], rows["method"], rows["host"], rows["path"])]
     rows["is_problem"] = rows["status"].isna() | (rows["status"] >= 400)
     rows["value"] = rows["response_time_ms"].fillna(0)
@@ -139,7 +139,8 @@ def response_times(transactions: pd.DataFrame) -> go.Figure:
         x=rows["value"], y=rows["label"], orientation="h",
         marker=dict(color=[COLOR_PROBLEM if problem else COLOR_MAIN for problem in rows["is_problem"]],
                     cornerradius=4),
-        text=[f"{ms:.1f} ms · {note}" if ms else note for ms, note in zip(rows["value"], rows["note"])],
+        text=[f"{duration:.1f} ms · {note}" if duration else note
+              for duration, note in zip(rows["value"], rows["note"])],
         textposition="outside", cliponaxis=False,
         customdata=rows[["request_frame", "response_frame"]].fillna(-1).astype(int),
         hovertemplate=("%{y}<br>%{x:.3f} ms<br>request frame %{customdata[0]}, "
@@ -158,11 +159,13 @@ ENCRYPTED, CLEAR_HTTP, OTHER = ("Encrypted (TLS / QUIC)", "Clear-text HTTP",
 
 def _visibility(packet, http_streams: set[int]) -> str:
     """
-    What an eavesdropper sees of a packet: ENCRYPTED, CLEAR_HTTP or OTHER.
+    What an eavesdropper sees of a packet.
 
     Args:
         packet: a row of the packet table (protocol, tcp_stream, payload_len).
         http_streams: the numbers of the TCP streams that carry HTTP.
+    Returns:
+        ENCRYPTED, CLEAR_HTTP or OTHER.
     """
     if packet.protocol in ("TLS", "QUIC"):
         return ENCRYPTED
