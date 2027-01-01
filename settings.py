@@ -77,7 +77,16 @@ def _whole_number(smallest: Optional[int] = None, largest: Optional[int] = None)
         A function that turns text into an int, or raises ValueError.
     """
     def parse(text: str) -> int:
-        """Text -> int inside the range."""
+        """
+        Text -> int.
+
+        Args:
+            text: the value as it was written.
+        Returns:
+            The number.
+        Raises:
+            ValueError: if it is not a whole number, or not inside the range.
+        """
         value = int(text)
         if (smallest is not None and value < smallest) or (largest is not None and value > largest):
             raise ValueError
@@ -95,7 +104,16 @@ def _number(is_legal: Callable[[float], bool]) -> Callable[[str], float]:
         A function that turns text into a float, or raises ValueError.
     """
     def parse(text: str) -> float:
-        """Text -> float that is_legal accepts ("nan" and "inf" are refused)."""
+        """
+        Text -> float.
+
+        Args:
+            text: the value as it was written.
+        Returns:
+            The number.
+        Raises:
+            ValueError: if it is not a number, is not finite ("nan", "inf"), or is_legal refuses it.
+        """
         value = float(text)
         if not math.isfinite(value) or not is_legal(value):
             raise ValueError
@@ -104,12 +122,30 @@ def _number(is_legal: Callable[[float], bool]) -> Callable[[str], float]:
 
 
 def _parse_bool(text: str) -> bool:
-    """"True" / "False" (any case) -> bool."""
+    """
+    Text -> bool.
+
+    Args:
+        text: "True" or "False", in capital or small letters.
+    Returns:
+        The value.
+    Raises:
+        KeyError: for any other text.
+    """
     return {"true": True, "false": False}[text.lower()]
 
 
 def _parse_cc(text: str) -> str:
-    """The name of a congestion control algorithm, in lower case."""
+    """
+    Read the name of a congestion control algorithm.
+
+    Args:
+        text: "cubic" or "compound", in capital or small letters.
+    Returns:
+        The name in small letters.
+    Raises:
+        ValueError: for any other name.
+    """
     if text.lower() not in ("cubic", "compound"):
         raise ValueError
     return text.lower()
@@ -119,6 +155,12 @@ def _parse_drop(text: str) -> Tuple[Drop, ...]:
     """
     Read a list of messages to drop on purpose.
 
+        "none": an empty list
+        for every item between the commas:
+            split it into a message type and a number
+            refuse an unknown type, DATA without a number, a number that is too
+            small, and a number after a type that has no numbers
+
     Args:
         text: message types separated by commas. DATA is followed by its
               sequence number, and an ACK of data by its ACK number, e.g.
@@ -126,6 +168,8 @@ def _parse_drop(text: str) -> Tuple[Drop, ...]:
               "none" is an empty list.
     Returns:
         One (type, number) pair per item, e.g. (("SYN", None), ("DATA", 3)).
+    Raises:
+        ValueError: if an item is not legal.
     """
     if text.strip().lower() == NO_DROPS:
         return ()
@@ -134,16 +178,24 @@ def _parse_drop(text: str) -> Tuple[Drop, ...]:
         msg_type, _, number_text = item.upper().partition(" ")
         number = int(number_text) if number_text else None
         smallest = {messages.DATA: 0, messages.ACK: -1}.get(msg_type)       # None = has no numbers
-        if (msg_type not in messages.REQUIRED_FIELDS
-                or (msg_type == messages.DATA and number is None)
-                or (number is not None and (smallest is None or number < smallest))):
+        unknown_type = msg_type not in messages.REQUIRED_FIELDS
+        number_missing = msg_type == messages.DATA and number is None
+        illegal_number = number is not None and (smallest is None or number < smallest)
+        if unknown_type or number_missing or illegal_number:
             raise ValueError
         drops.append((msg_type, number))
     return tuple(drops)
 
 
 def drop_to_text(drop: Sequence[Drop]) -> str:
-    """(("SYN", None), ("DATA", 3)) -> "SYN, DATA 3", for the log."""
+    """
+    Write a list of controlled losses as text, for the log. The opposite of _parse_drop().
+
+    Args:
+        drop: (type, number) pairs, e.g. (("SYN", None), ("DATA", 3)).
+    Returns:
+        For example "SYN, DATA 3", or "none" for an empty list.
+    """
     return ", ".join(msg_type if number is None else f"{msg_type} {number}"
                      for msg_type, number in drop) or NO_DROPS
 
@@ -200,6 +252,11 @@ def read_input_file(path: Union[str, Path]) -> Dict[str, Any]:
     "dynamic_message_size", do not matter. Empty lines and lines that start
     with # are skipped. A misspelled name is an error: skipping it silently
     would run with a default value the user did not ask for.
+
+        for every line that is not empty and not a comment:
+            split it at the first ":" into a name and a text
+            refuse a line without ":", and a name that is not a setting
+            turn the text into a checked value
 
     Args:
         path: the input file.

@@ -59,19 +59,38 @@ def find_dumpcap() -> str:
 
 
 def client_program(name: str) -> List[str]:
-    """The client of a scenario: the real one, or the one with a bug."""
+    """
+    Which client runs in a scenario.
+
+    Args:
+        name: the scenario.
+    Returns:
+        The program and its first argument: the real client, or the one with a bug.
+    """
     return ["broken_client.py", BROKEN[name]] if name in BROKEN else ["client.py"]
 
 
 def start(command: List[str]) -> subprocess.Popen:
-    """Start a program that stop() can end later."""
+    """
+    Start a program that stop() can end later.
+
+    Args:
+        command: the program and its arguments.
+    Returns:
+        The running program.
+    """
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0
     return subprocess.Popen(command, cwd=ROOT, creationflags=flags,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def stop(process: subprocess.Popen) -> None:
-    """End a program as Ctrl+C does, so dumpcap can finish writing its file."""
+    """
+    End a program as Ctrl+C does, so dumpcap can finish writing its file.
+
+    Args:
+        process: what start() returned. It is killed if it does not end in 5 seconds.
+    """
     process.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGINT)
     try:
         process.wait(5)
@@ -80,9 +99,32 @@ def stop(process: subprocess.Popen) -> None:
         process.wait()
 
 
+def saved_the_source(server_log: Path, config: Path) -> bool:
+    """
+    Compare the message that the server saved with the one that was sent.
+
+    Args:
+        server_log: the log of the server. Its END event has the path of the saved file.
+        config:     the input file of the scenario, which names the source.
+    Returns:
+        True if the two are equal, byte for byte. False also when nothing was saved.
+    """
+    source = load_message(Settings(**read_input_file(config)), config)
+    events = [json.loads(line) for line in server_log.read_text(encoding="utf-8").splitlines()]
+    ends = [event for event in events if event["event"] == "END"]
+    if not ends or ends[0]["saved_to"] is None:
+        return False
+    return (ROOT / ends[0]["saved_to"]).read_bytes() == source
+
+
 def record(name: str, dumpcap: str) -> bool:
     """
     Run and record one scenario.
+
+        start dumpcap and the server, and give them time to get ready
+        run the client until it ends
+        stop the server and dumpcap, also after an error
+        compare what the server saved with the source
 
     Args:
         name:    the name of its input file, without ".txt".
@@ -106,15 +148,11 @@ def record(name: str, dumpcap: str) -> bool:
         stop(server)
         stop(capturing)
 
-    source = load_message(Settings(**read_input_file(config)), config)
-    end = [event for event in map(json.loads, server_log.read_text(encoding="utf-8").splitlines())
-           if event["event"] == "END"]
-    return bool(end) and end[0]["saved_to"] is not None \
-        and (ROOT / end[0]["saved_to"]).read_bytes() == source
+    return saved_the_source(server_log, config)
 
 
 def main() -> None:
-    """Record the scenarios that were asked for."""
+    """Record the scenarios that were asked for. Ends with code 1 if a real client failed."""
     all_names = sorted(path.stem for path in SCENARIOS.glob("[0-9]*.txt"))
     parser = argparse.ArgumentParser(description="Runs the scenarios and records them.")
     parser.add_argument("names", nargs="*", metavar="scenario",

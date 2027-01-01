@@ -89,9 +89,16 @@ class EventLog:
                 self._file = None
 
     def __enter__(self) -> "EventLog":
+        """"with EventLog(...) as log": gives the log itself."""
         return self
 
     def __exit__(self, *error: Any) -> None:
+        """
+        The end of the "with" block: close the file, also after an error.
+
+        Args:
+            error: the exception that ended the block, if there was one. It is not stopped here.
+        """
         self.close()
 
 
@@ -130,7 +137,14 @@ def describe(event: str, fields: Dict[str, Any]) -> str:
 
 
 def _name(fields: Dict[str, Any]) -> str:
-    """What the event is about: "M3", "M3 part 1/2", "ACK 5" or "SYN"."""
+    """
+    What an event is about, as short text.
+
+    Args:
+        fields: the fields of the event.
+    Returns:
+        "M3", "M3 part 1/2", "ACK 5", or the type of any other message, e.g. "SYN".
+    """
     if "seq" in fields:
         part = f" part {fields['part']}/{fields['parts']}" if "part" in fields else ""
         return f"M{fields['seq']}{part}"
