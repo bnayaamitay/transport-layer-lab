@@ -175,7 +175,7 @@ def _flags_to_text(flags: int) -> str:
     return ", ".join(name for bit, name in names if flags & bit)
 
 
-def _tcp_payload(pkt, ip_layer) -> bytes:
+def _tcp_payload(packet, ip_layer) -> bytes:
     """
     Return the real TCP payload of a packet.
 
@@ -183,12 +183,12 @@ def _tcp_payload(pkt, ip_layer) -> bytes:
     Ethernet padding bytes of short frames to the payload.
 
     Args:
-        pkt: a scapy packet with a TCP layer.
+        packet: a scapy packet with a TCP layer.
         ip_layer: its IP or IPv6 layer.
     Returns:
         The payload bytes (possibly empty).
     """
-    tcp = pkt[TCP]
+    tcp = packet[TCP]
     header_len = (tcp.dataofs or 5) * 4
     if isinstance(ip_layer, IP):
         payload_len = ip_layer.len - ip_layer.ihl * 4 - header_len
@@ -283,7 +283,14 @@ def reassemble(segments: list[Segment]) -> tuple[bytes, list[Chunk]]:
     base_seq = (first_seq + min(offsets)) % SEQ_MODULO
 
     def offset_of(seq: int) -> int:
-        """Position of a sequence number in the stream (0 = the first byte)."""
+        """
+        Position of a sequence number in the stream.
+
+        Args:
+            seq: the sequence number.
+        Returns:
+            The offset of its byte (0 = the first byte).
+        """
         return (seq - base_seq) % SEQ_MODULO
 
     ordered = sorted(segments, key=lambda segment: (offset_of(segment.seq), segment.frame))
@@ -319,12 +326,14 @@ def _chunks_in_range(chunks: list[Chunk], start: int, end: int) -> list[Chunk]:
         The chunks that overlap that range.
     """
     chunk_starts = [chunk[0] for chunk in chunks]
-    i = max(bisect.bisect_right(chunk_starts, start) - 1, 0)
+    first = max(bisect.bisect_right(chunk_starts, start) - 1, 0)
     result = []
-    while i < len(chunks) and chunks[i][0] < end:
-        if chunks[i][1] > start:
-            result.append(chunks[i])
-        i += 1
+    for chunk in chunks[first:]:
+        chunk_start, chunk_end = chunk[:2]
+        if chunk_start >= end:
+            break
+        if chunk_end > start:
+            result.append(chunk)
     return result
 
 
@@ -342,6 +351,13 @@ def _read_chunked(data: bytes, pos: int) -> tuple[bytes, int, bool]:
     Returns:
         (body, end, complete): the joined chunks, the offset right after the
         body, and False when the body was cut off by the end of the capture.
+
+    Pseudocode:
+        repeat:
+            read one line: the size of the next chunk, in hexadecimal
+            size 0: this was the last chunk; skip the trailers and stop
+            add that many bytes to the body, and skip the line end after them
+            the data ended in the middle: return what there is, not complete
     """
     body = bytearray()
     while True:
@@ -368,7 +384,17 @@ def _read_chunked(data: bytes, pos: int) -> tuple[bytes, int, bool]:
 
 
 def _starts_like_http(data: bytes, pos: int, kind: str) -> bool:
-    """True when the bytes at pos begin a request line ("GET ...") or a status line ("HTTP/...")."""
+    """
+    Is this the beginning of an HTTP message?
+
+    Args:
+        data: the bytes of one stream direction.
+        pos: where the message should start.
+        kind: "request" or "response".
+    Returns:
+        True when the bytes at pos begin a request line ("GET ...") or a status
+        line ("HTTP/...").
+    """
     head = data[pos:pos + 16]
     if kind == "request":
         return head.startswith(HTTP_METHODS)
@@ -427,6 +453,13 @@ def _find_body(data: bytes, body_start: int, message: HttpMessage,
     Returns:
         (body, end, complete): the body as sent, the offset where the message
         ends, and False when the body was cut off by the end of the capture.
+
+    Pseudocode, the first rule that fits:
+        answer to HEAD, or status 1xx, 204, 304  -> no body
+        Transfer-Encoding: chunked               -> read the chunks
+        Content-Length                           -> that many bytes
+        a request                                -> no body
+        a response                               -> everything until the end
     """
     headers = message.headers
     is_chunked = "chunked" in headers.get("transfer-encoding", "").lower()
@@ -474,7 +507,14 @@ def _set_frames(message: HttpMessage, chunks: list[Chunk], start: int, end: int)
 
 
 def _is_interim(status: int | None) -> bool:
-    """True for a 1xx response, which comes before the real (final) response."""
+    """
+    Is this the status of a 1xx response, which comes before the real (final) response?
+
+    Args:
+        status: the status code, or None if it could not be read.
+    Returns:
+        True for 100 to 199.
+    """
     return bool(status and 100 <= status < 200)
 
 
@@ -543,6 +583,12 @@ def parse_tls_sni(data: bytes) -> str | None:
         data: the first bytes the client sent on the connection.
     Returns:
         The server name, or None if the data is not a ClientHello or has no SNI.
+
+    Pseudocode:
+        check that this is a handshake record with a ClientHello
+        skip the fixed fields, and then the fields that start with their length
+        (session id, cipher suites, compression methods)
+        for every extension: if its type is server_name, return the name in it
     """
     try:
         # record header: type 0x16 = handshake; handshake type 0x01 = ClientHello
@@ -590,7 +636,16 @@ def _classify_tcp(payload: bytes, sport: int, dport: int) -> str:
 
 
 def _new_row(frame_number: int, time: float, length: int) -> dict:
-    """An empty row of the packet table (the order of the keys is the order of the columns)."""
+    """
+    An empty row of the packet table (the order of the keys is the order of the columns).
+
+    Args:
+        frame_number: the packet's number in the file (1-based).
+        time: when it was captured (seconds since 1970).
+        length: its size in bytes.
+    Returns:
+        The row. The columns that are not known yet have empty values.
+    """
     return {"frame": frame_number, "time": time, "src": "", "dst": "",
             "sport": None, "dport": None, "protocol": "Other",
             "length": length, "tcp_stream": None, "tcp_flags": "",
@@ -618,18 +673,18 @@ def _stream_of(found: _PacketPass, sender: Endpoint, receiver: Endpoint, time: f
     return stream
 
 
-def _add_tcp_packet(row: dict, pkt, ip_layer, found: _PacketPass) -> None:
+def _add_tcp_packet(row: dict, packet, ip_layer, found: _PacketPass) -> None:
     """
     Fill in the row of a TCP packet and add the packet to its stream.
 
     Args:
         row: the packet's row (updated in place).
-        pkt: the scapy packet.
+        packet: the scapy packet.
         ip_layer: its IP or IPv6 layer.
         found: what pass 1 collected so far (the stream is updated).
     """
-    tcp = pkt[TCP]
-    payload = _tcp_payload(pkt, ip_layer)
+    tcp = packet[TCP]
+    payload = _tcp_payload(packet, ip_layer)
     flags = int(tcp.flags)
     row.update(sport=tcp.sport, dport=tcp.dport,
                tcp_flags=_flags_to_text(flags),
@@ -652,23 +707,23 @@ def _add_tcp_packet(row: dict, pkt, ip_layer, found: _PacketPass) -> None:
     row["tcp_stream"] = stream.index
 
 
-def _add_udp_packet(row: dict, pkt, found: _PacketPass) -> None:
+def _add_udp_packet(row: dict, packet, found: _PacketPass) -> None:
     """
     Fill in the row of a UDP packet. DNS answers also teach us host names, and
     messages of our reliable protocol are kept for the Transport tab (V3).
 
     Args:
         row: the packet's row (updated in place).
-        pkt: the scapy packet.
+        packet: the scapy packet.
         found: what pass 1 collected so far (host names and messages are added).
     """
-    udp = pkt[UDP]
+    udp = packet[UDP]
     row.update(sport=udp.sport, dport=udp.dport)
     row["protocol"] = UDP_PORT_NAMES.get(udp.dport) or UDP_PORT_NAMES.get(udp.sport) or "UDP"
     row["info"] = f"{udp.sport} → {udp.dport} Len={len(udp.payload)}"
-    if DNS in pkt:
+    if DNS in packet:
         row["protocol"] = "MDNS" if row["protocol"] == "MDNS" else "DNS"
-        row["info"] = _dns_info(pkt[DNS], found.dns_names)
+        row["info"] = _dns_info(packet[DNS], found.dns_names)
         return
     # udp.len counts the 8 bytes of the UDP header too
     message = transport.read_message(bytes(udp.payload)[:max((udp.len or 0) - 8, 0)])
@@ -678,9 +733,17 @@ def _add_udp_packet(row: dict, pkt, found: _PacketPass) -> None:
                    payload_len=len(message.payload))
 
 
-def _other_ip_protocol(pkt, ip_layer) -> str:
-    """The protocol name of an IP packet that is neither TCP nor UDP (ICMP, IGMP, ...)."""
-    if ICMP in pkt:
+def _other_ip_protocol(packet, ip_layer) -> str:
+    """
+    The protocol name of an IP packet that is neither TCP nor UDP.
+
+    Args:
+        packet: the scapy packet.
+        ip_layer: its IP or IPv6 layer.
+    Returns:
+        "ICMP", "ICMPv6", "IGMP", or the name that scapy gives to the next layer.
+    """
+    if ICMP in packet:
         return "ICMP"
     if isinstance(ip_layer, IPv6) and ip_layer.nh == 58:
         return "ICMPv6"
@@ -689,45 +752,51 @@ def _other_ip_protocol(pkt, ip_layer) -> str:
     return ip_layer.payload.name
 
 
-def _add_non_ip_packet(row: dict, pkt) -> None:
-    """Fill in the row of a packet without an IP layer (ARP, or other Ethernet frames)."""
-    if ARP in pkt:
-        arp = pkt[ARP]
+def _add_non_ip_packet(row: dict, packet) -> None:
+    """
+    Fill in the row of a packet without an IP layer (ARP, or other Ethernet frames).
+
+    Args:
+        row: the packet's row (updated in place).
+        packet: the scapy packet.
+    """
+    if ARP in packet:
+        arp = packet[ARP]
         row.update(src=arp.psrc, dst=arp.pdst, protocol="ARP",
                    info=f"Who has {arp.pdst}? Tell {arp.psrc}" if arp.op == 1
                    else f"{arp.psrc} is at {arp.hwsrc}")
-    elif Ether in pkt:
-        row.update(src=pkt[Ether].src, dst=pkt[Ether].dst,
-                   protocol=pkt[Ether].payload.name or "Ethernet")
+    elif Ether in packet:
+        row.update(src=packet[Ether].src, dst=packet[Ether].dst,
+                   protocol=packet[Ether].payload.name or "Ethernet")
 
 
-def _packet_row(frame_number: int, pkt, found: _PacketPass) -> dict:
+def _packet_row(frame_number: int, packet, found: _PacketPass) -> dict:
     """
     Turn one packet into one row of the packet table.
 
     Args:
         frame_number: the packet's number in the file (1-based, like Wireshark).
-        pkt: the scapy packet.
+        packet: the scapy packet.
         found: what pass 1 collected so far (TCP streams and DNS names are updated).
     Returns:
         The row: frame, time, src, dst, sport, dport, protocol, length,
         tcp_stream, tcp_flags, payload_len and info.
     """
-    length = getattr(pkt, "wirelen", None) or len(pkt)
-    row = _new_row(frame_number, float(pkt.time), length)
+    length = getattr(packet, "wirelen", None) or len(packet)
+    row = _new_row(frame_number, float(packet.time), length)
 
-    ip_layer = pkt[IP] if IP in pkt else (pkt[IPv6] if IPv6 in pkt else None)
+    ip_layer = packet[IP] if IP in packet else (packet[IPv6] if IPv6 in packet else None)
     if ip_layer is None:
-        _add_non_ip_packet(row, pkt)
+        _add_non_ip_packet(row, packet)
         return row
 
     row["src"], row["dst"] = ip_layer.src, ip_layer.dst
-    if TCP in pkt:
-        _add_tcp_packet(row, pkt, ip_layer, found)
-    elif UDP in pkt:
-        _add_udp_packet(row, pkt, found)
+    if TCP in packet:
+        _add_tcp_packet(row, packet, ip_layer, found)
+    elif UDP in packet:
+        _add_udp_packet(row, packet, found)
     else:
-        row["protocol"] = _other_ip_protocol(pkt, ip_layer)
+        row["protocol"] = _other_ip_protocol(packet, ip_layer)
     return row
 
 
@@ -743,8 +812,8 @@ def _read_packets(path: Path) -> _PacketPass:
     """
     found = _PacketPass()
     with PcapReader(str(path)) as reader:
-        for frame_number, pkt in enumerate(reader, start=1):
-            found.rows.append(_packet_row(frame_number, pkt, found))
+        for frame_number, packet in enumerate(reader, start=1):
+            found.rows.append(_packet_row(frame_number, packet, found))
     return found
 
 
@@ -784,15 +853,28 @@ def _match_responses(requests: list[HttpMessage],
     Returns:
         (request, response) pairs; the response is None when it was not captured.
     """
-    final_responses = [r for r in responses if not _is_interim(r.status)]
-    return [(request, final_responses[i] if i < len(final_responses) else None)
-            for i, request in enumerate(requests)]
+    final_responses = [response for response in responses if not _is_interim(response.status)]
+    return [(request, final_responses[number] if number < len(final_responses) else None)
+            for number, request in enumerate(requests)]
 
 
 def _stream_row(stream: TcpStream, client: Endpoint, server: Endpoint, app_protocol: str,
                 sni: str | None, client_bytes: int, server_bytes: int, http_requests: int,
                 capture_start: float) -> dict:
-    """One row of the TCP streams table."""
+    """
+    One row of the TCP streams table.
+
+    Args:
+        stream: the stream.
+        client, server: its two endpoints.
+        app_protocol: "HTTP", "TLS" or "TCP".
+        sni: the server name from the TLS ClientHello, or None.
+        client_bytes, server_bytes: how many payload bytes each side sent.
+        http_requests: how many HTTP requests were found in it.
+        capture_start: the time of the first packet in the capture.
+    Returns:
+        The row: the endpoints, protocol, sizes, frames, times and flag counts.
+    """
     return {
         "stream": stream.index,
         "client": f"{client[0]}:{client[1]}",
@@ -833,7 +915,7 @@ def _read_application(client_data: bytes, client_chunks: list[Chunk], server_dat
     if client_data.startswith(HTTP_METHODS) or server_data.startswith(b"HTTP/"):
         requests = parse_http_messages(client_data, client_chunks, "request")
         responses = parse_http_messages(server_data, server_chunks, "response",
-                                        [r.method for r in requests])
+                                        [request.method for request in requests])
         return "HTTP", None, requests, responses
     if client_data[:1] == b"\x16":                  # TLS handshake record
         return "TLS", parse_tls_sni(client_data), [], []
@@ -917,11 +999,11 @@ def _merge_hostnames(*sources: dict[str, set[str]]) -> dict[str, list[str]]:
     """
     hostnames: dict[str, list[str]] = {}
     for source in sources:
-        for ip, names in source.items():
-            hostnames.setdefault(ip, [])
+        for address, names in source.items():
+            known_names = hostnames.setdefault(address, [])
             for name in sorted(names):
-                if name not in hostnames[ip]:
-                    hostnames[ip].append(name)
+                if name not in known_names:
+                    known_names.append(name)
     return hostnames
 
 
@@ -992,28 +1074,97 @@ def _dns_info(dns, names: dict[str, set[str]]) -> str:
     try:
         for record in dns.an or []:
             if getattr(record, "type", None) in (1, 28):          # A / AAAA records
-                ip = str(record.rdata)
-                names[ip].add(query_name or record.rrname.decode(errors="replace").rstrip("."))
-                answers.append(ip)
+                address = str(record.rdata)
+                names[address].add(query_name or record.rrname.decode(errors="replace").rstrip("."))
+                answers.append(address)
     except TypeError:
         pass
     return f"Response {query_name} → {', '.join(answers) or 'no A/AAAA'}"
 
 
 def _parameters(query: str) -> dict:
-    """URL-encoded "a=1&b=2" -> {"a": "1", "b": "2"} (a list when a name repeats)."""
+    """
+    Decode URL-encoded parameters.
+
+    Args:
+        query: text such as "a=1&b=2".
+    Returns:
+        name -> value, e.g. {"a": "1", "b": "2"}. The value is a list when a name repeats.
+    """
     return {name: values if len(values) > 1 else values[0]
             for name, values in parse_qs(query, keep_blank_values=True).items()}
 
 
-def _make_transaction(tx_id: int, stream_index: int, client: Endpoint, server: Endpoint,
+def _request_columns(request: HttpMessage) -> dict:
+    """
+    The columns of a transaction that come from its request.
+
+    Args:
+        request: the request.
+    Returns:
+        The request line, the headers, the frames, the parameters of the URL and of
+        the form, and a preview of the body.
+    """
+    url = urlsplit(request.uri or "")
+    form_params = {}
+    if "x-www-form-urlencoded" in request.headers.get("content-type", ""):
+        form_params = _parameters(request.body.decode("utf-8", errors="replace"))
+    return {
+        "method": request.method,
+        "host": request.headers.get("host", ""),
+        "uri": request.uri,
+        "path": url.path,
+        "http_version": request.version,
+        "user_agent": request.headers.get("user-agent", ""),
+        "query_params": _parameters(url.query),
+        "form_params": form_params,
+        "request_frame": request.last_frame,
+        "request_segments": len(request.segment_frames),
+        "request_segment_frames": request.segment_frames,
+        "request_headers": request.raw_header,
+        "request_body": _body_preview(request.body, request.headers),
+    }
+
+
+def _response_columns(response: HttpMessage | None) -> dict:
+    """
+    The columns of a transaction that come from its response.
+
+    Args:
+        response: the response, or None when it was not captured.
+    Returns:
+        The status line, the headers, the frames and a preview of the body. The same
+        columns, with empty values, when there is no response.
+    """
+    if response is None:
+        return {
+            "status": None, "reason": "(no response captured)",
+            "content_type": None, "content_length": None, "server_header": None,
+            "response_frame": None, "response_segments": 0, "response_segment_frames": [],
+            "response_headers": "", "response_body": "", "response_complete": False,
+        }
+    return {
+        "status": response.status, "reason": response.reason,
+        "content_type": response.headers.get("content-type"),
+        "content_length": response.headers.get("content-length"),
+        "server_header": response.headers.get("server"),
+        "response_frame": response.last_frame,
+        "response_segments": len(response.segment_frames),
+        "response_segment_frames": response.segment_frames,
+        "response_headers": response.raw_header,
+        "response_body": _body_preview(response.body, response.headers),
+        "response_complete": response.complete,
+    }
+
+
+def _make_transaction(transaction_id: int, stream_index: int, client: Endpoint, server: Endpoint,
                       request: HttpMessage, response: HttpMessage | None,
                       capture_start: float) -> dict:
     """
     Flatten one request/response pair into one row of the transactions table.
 
     Args:
-        tx_id: the transaction number (1-based).
+        transaction_id: the transaction number (1-based).
         stream_index: the TCP stream it was sent on.
         client, server: the endpoints of the connection.
         request: the request.
@@ -1022,43 +1173,13 @@ def _make_transaction(tx_id: int, stream_index: int, client: Endpoint, server: E
     Returns:
         The row (frames, times, request line, headers, parameters, body previews...).
     """
-    split = urlsplit(request.uri or "")
-    query_params = _parameters(split.query)
-    form_params = {}
-    if "x-www-form-urlencoded" in request.headers.get("content-type", ""):
-        form_params = _parameters(request.body.decode("utf-8", errors="replace"))
-
     return {
-        "id": tx_id,
-        "stream": stream_index,
-        "request_frame": request.last_frame,
-        "response_frame": response.last_frame if response else None,
-        "request_time": request.time - capture_start,        # seconds from capture start
-        "response_time_ms": round((response.time - request.time) * 1000, 3) if response else None,
-        "method": request.method,
-        "host": request.headers.get("host", ""),
-        "uri": request.uri,
-        "path": split.path,
-        "http_version": request.version,
+        "id": transaction_id, "stream": stream_index,
         "client_ip": client[0], "client_port": client[1],
         "server_ip": server[0], "server_port": server[1],
-        "status": response.status if response else None,
-        "reason": response.reason if response else "(no response captured)",
-        "content_type": response.headers.get("content-type") if response else None,
-        "content_length": response.headers.get("content-length") if response else None,
-        "server_header": response.headers.get("server") if response else None,
-        "user_agent": request.headers.get("user-agent", ""),
-        "request_segments": len(request.segment_frames),
-        "response_segments": len(response.segment_frames) if response else 0,
-        "request_segment_frames": request.segment_frames,
-        "response_segment_frames": response.segment_frames if response else [],
-        "query_params": query_params,
-        "form_params": form_params,
-        "request_headers": request.raw_header,
-        "response_headers": response.raw_header if response else "",
-        "request_body": _body_preview(request.body, request.headers),
-        "response_body": _body_preview(response.body, response.headers) if response else "",
-        "response_complete": response.complete if response else False,
+        "request_time": request.time - capture_start,        # seconds from capture start
+        "response_time_ms": round((response.time - request.time) * 1000, 3) if response else None,
+        **_request_columns(request), **_response_columns(response),
     }
 
 
@@ -1067,7 +1188,14 @@ def _make_transaction(tx_id: int, stream_index: int, client: Endpoint, server: E
 # ---------------------------------------------------------------------------
 
 def _ip_packets(packets: pd.DataFrame) -> pd.DataFrame:
-    """The packets whose source is an IP address (contains "." or ":"), without ARP / Ethernet-only frames."""
+    """
+    The packets that have IP addresses, without ARP / Ethernet-only frames.
+
+    Args:
+        packets: the packet table.
+    Returns:
+        The rows whose source looks like an IP address (contains "." or ":").
+    """
     return packets[packets["src"].str.contains(r"[.:]", regex=True, na=False)]
 
 
@@ -1114,7 +1242,14 @@ def _top_conversations(ip_packets: pd.DataFrame, limit: int = 10) -> list[dict]:
 
 
 def _format_time(epoch: float) -> str:
-    """Seconds since 1970 -> local "YYYY-MM-DD HH:MM:SS.mmm"."""
+    """
+    Write a time as text.
+
+    Args:
+        epoch: seconds since 1970.
+    Returns:
+        The local time, "YYYY-MM-DD HH:MM:SS.mmm".
+    """
     return datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
 

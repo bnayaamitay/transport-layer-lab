@@ -70,7 +70,14 @@ def _transport(packet) -> str | None:
 
 
 def _format_time(epoch: float) -> str:
-    """Seconds since 1970 -> local "YYYY-MM-DD HH:MM:SS.mmm"."""
+    """
+    Write a time as text.
+
+    Args:
+        epoch: seconds since 1970.
+    Returns:
+        The local time, "YYYY-MM-DD HH:MM:SS.mmm".
+    """
     return datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
 
