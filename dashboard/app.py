@@ -95,13 +95,17 @@ def _icon_url(paths: str) -> str:
 
 
 def inject_style() -> None:
-    """Add style.css to the page, plus one icon per tab and the position of the sliding pill behind the open tab."""
+    """
+    Add style.css to the page, plus what depends on the list of tabs: one icon per tab, and
+    the position of the sliding pill behind the open tab.
+    """
     css = (Path(__file__).parent / "style.css").read_text(encoding="utf-8")
     rules = [f".st-key-page [role=radiogroup] {{ --tab-n: {len(PAGES)}; }}"]
-    for i, (_, _, icon) in enumerate(PAGES.values(), start=1):
-        rules.append(f'.st-key-page button[role="radio"]:nth-of-type({i}) {{ --icon: {_icon_url(icon)}; }}')
-        rules.append(f'.st-key-page [role=radiogroup]:has(button:nth-of-type({i})[aria-checked="true"])'
-                     f' {{ --tab-i: {i - 1}; }}')
+    for number, (_, _, icon) in enumerate(PAGES.values(), start=1):
+        button = f"button:nth-of-type({number})"
+        rules.append(f'.st-key-page button[role="radio"]:nth-of-type({number}) {{ --icon: {_icon_url(icon)}; }}')
+        rules.append(f'.st-key-page [role=radiogroup]:has({button}[aria-checked="true"])'
+                     f' {{ --tab-i: {number - 1}; }}')
     icon_css = "\n".join(rules)
     st.html(f"<style>{css}\n{icon_css}</style>")
 
@@ -125,12 +129,26 @@ def load_flows(_analysis: CaptureAnalysis, cache_key: tuple) -> tuple[pd.DataFra
 
 
 def capture_key(analysis: CaptureAnalysis) -> tuple:
-    """A value that identifies the capture: file name, packet count and start time."""
+    """
+    A value that identifies the capture.
+
+    Args:
+        analysis: the capture.
+    Returns:
+        (file name, packet count, start time).
+    """
     return analysis.file_name, analysis.summary["packet_count"], analysis.summary["start"]
 
 
 def format_bytes(size: float) -> str:
-    """A byte count as short text, e.g. 1,307 B, 3.2 KB or 13.1 MB."""
+    """
+    A byte count as short text.
+
+    Args:
+        size: the number of bytes.
+    Returns:
+        For example "1,307 B", "3.2 KB" or "13.1 MB".
+    """
     for unit in ("B", "KB", "MB", "GB"):
         if size < 1024:
             return f"{size:,.0f} {unit}" if unit == "B" else f"{size:,.1f} {unit}"
@@ -139,7 +157,14 @@ def format_bytes(size: float) -> str:
 
 
 def format_seconds(seconds: float) -> str:
-    """A duration as short text: milliseconds under one second, else seconds."""
+    """
+    A duration as short text.
+
+    Args:
+        seconds: the duration.
+    Returns:
+        Milliseconds under one second, else seconds, e.g. "2.816 ms" or "3.452 s".
+    """
     return f"{seconds * 1000:.3f} ms" if seconds < 1 else f"{seconds:.3f} s"
 
 
@@ -231,7 +256,12 @@ def show_welcome() -> None:
 
 
 def show_header(analysis: CaptureAnalysis) -> None:
-    """The file name and the capture-level metrics above every tab ."""
+    """
+    The file name and the capture-level metrics above every tab.
+
+    Args:
+        analysis: the capture.
+    """
     summary = analysis.summary
     st.markdown('<p class="eyebrow">PCAP Dashboard</p>', unsafe_allow_html=True)
     st.title(analysis.file_name)
@@ -298,7 +328,12 @@ def choose_page() -> str:
 # ---------------------------------------------------------------------------
 
 def show_overview_page(analysis: CaptureAnalysis) -> None:
-    """Traffic over time, packets per protocol, the main endpoints and conversations."""
+    """
+    Traffic over time, packets per protocol, the main endpoints and conversations.
+
+    Args:
+        analysis: the capture.
+    """
     summary = analysis.summary
     st.plotly_chart(charts.traffic_over_time(analysis.packets), width="stretch")
 
@@ -354,7 +389,12 @@ def filter_packets(packets: pd.DataFrame, protocols: list[str], address: str,
 
 
 def show_packets_page(analysis: CaptureAnalysis) -> None:
-    """The packet list, with protocol, address and port filters (like Wireshark's display filters)."""
+    """
+    The packet list, with protocol, address and port filters (like Wireshark's display filters).
+
+    Args:
+        analysis: the capture.
+    """
     packets = analysis.packets
     st.caption("Like Wireshark's display filters: combine protocol, address and port filters.")
     protocol_column, address_column, port_column = st.columns([2, 2, 1])
@@ -373,71 +413,87 @@ def show_packets_page(analysis: CaptureAnalysis) -> None:
 # Tab 3 - HTTP transactions
 # ---------------------------------------------------------------------------
 
-def show_request(tx: pd.Series) -> None:
-    """The request half of a transaction: endpoints, headers, URL and form parameters, body."""
+def show_request(transaction: pd.Series) -> None:
+    """
+    The request half of a transaction: endpoints, headers, URL and form parameters, body.
+
+    Args:
+        transaction: one row of analysis.transactions.
+    """
     st.markdown("**Request** (client → server)")
-    st.write(f"`{tx['client_ip']}:{tx['client_port']}` → "
-             f"`{tx['server_ip']}:{tx['server_port']}` · TCP stream {tx['stream']}")
-    st.write(f"Version: `{tx['http_version']}` · "
-             f"{tx['request_segments']} TCP segment(s): {tx['request_segment_frames']}")
-    st.code(tx["request_headers"], language="http")
-    if tx["query_params"]:
+    st.write(f"`{transaction['client_ip']}:{transaction['client_port']}` → "
+             f"`{transaction['server_ip']}:{transaction['server_port']}` · TCP stream {transaction['stream']}")
+    st.write(f"Version: `{transaction['http_version']}` · "
+             f"{transaction['request_segments']} TCP segment(s): {transaction['request_segment_frames']}")
+    st.code(transaction["request_headers"], language="http")
+    if transaction["query_params"]:
         st.markdown("Parameters in the **URL query string**:")
-        st.json(tx["query_params"])
-    if tx["form_params"]:
+        st.json(transaction["query_params"])
+    if transaction["form_params"]:
         st.markdown("Parameters in the **request body** (form):")
-        st.json(tx["form_params"])
-    elif tx["request_body"]:
+        st.json(transaction["form_params"])
+    elif transaction["request_body"]:
         st.markdown("Request body:")
-        st.code(tx["request_body"])
+        st.code(transaction["request_body"])
 
 
-def show_response(tx: pd.Series) -> None:
-    """The response half of a transaction: headers, the segments it came in, body."""
+def show_response(transaction: pd.Series) -> None:
+    """
+    The response half of a transaction: headers, the segments it came in, body.
+
+    Args:
+        transaction: one row of analysis.transactions.
+    """
     st.markdown("**Response** (server → client)")
-    if pd.isna(tx["response_frame"]):
+    if pd.isna(transaction["response_frame"]):
         st.warning("No response was captured for this request "
                    "(see the TCP Streams tab for what happened on the connection).")
         return
-    st.write(f"Content-Type: `{tx['content_type']}` · "
-             f"Content-Length: `{tx['content_length']}` · "
-             f"Server: `{tx['server_header'] or 'not present'}`")
-    st.write(f"Reassembled from **{tx['response_segments']} TCP segment(s)**: "
-             f"frames {tx['response_segment_frames']}")
-    if not tx["response_complete"]:
+    st.write(f"Content-Type: `{transaction['content_type']}` · "
+             f"Content-Length: `{transaction['content_length']}` · "
+             f"Server: `{transaction['server_header'] or 'not present'}`")
+    st.write(f"Reassembled from **{transaction['response_segments']} TCP segment(s)**: "
+             f"frames {transaction['response_segment_frames']}")
+    if not transaction["response_complete"]:
         st.warning("The response body was not fully captured.")
-    st.code(tx["response_headers"], language="http")
-    if tx["response_body"]:
+    st.code(transaction["response_headers"], language="http")
+    if transaction["response_body"]:
         with st.expander("Response body"):
-            st.code(tx["response_body"])
+            st.code(transaction["response_body"])
 
 
-def show_transaction(tx: pd.Series) -> None:
+def show_transaction(transaction: pd.Series) -> None:
     """
     The details of one HTTP transaction.
 
     Args:
-        tx: one row of analysis.transactions.
+        transaction: one row of analysis.transactions.
     """
-    st.subheader(f"Transaction #{tx['id']}: {tx['method']} {tx['host']}{tx['path']}")
-    answered = pd.notna(tx["response_frame"])
+    st.subheader(f"Transaction #{transaction['id']}: "
+                 f"{transaction['method']} {transaction['host']}{transaction['path']}")
+    answered = pd.notna(transaction["response_frame"])
     columns = st.columns(4)
-    columns[0].metric("Request frame", int(tx["request_frame"]))
-    columns[1].metric("Response frame", int(tx["response_frame"]) if answered else "—")
-    columns[2].metric("Status", f"{int(tx['status'])} {tx['reason']}"
-                      if pd.notna(tx["status"]) else "no response")
-    columns[3].metric("Response time", f"{tx['response_time_ms']:.3f} ms"
-                      if pd.notna(tx["response_time_ms"]) else "—")
+    columns[0].metric("Request frame", int(transaction["request_frame"]))
+    columns[1].metric("Response frame", int(transaction["response_frame"]) if answered else "—")
+    columns[2].metric("Status", f"{int(transaction['status'])} {transaction['reason']}"
+                      if pd.notna(transaction["status"]) else "no response")
+    columns[3].metric("Response time", f"{transaction['response_time_ms']:.3f} ms"
+                      if pd.notna(transaction["response_time_ms"]) else "—")
 
     request_column, response_column = st.columns(2)
     with request_column:
-        show_request(tx)
+        show_request(transaction)
     with response_column:
-        show_response(tx)
+        show_response(transaction)
 
 
 def show_http_page(analysis: CaptureAnalysis) -> None:
-    """The HTTP transactions table, response times, and the details of the selected transaction."""
+    """
+    The HTTP transactions table, response times, and the details of the selected transaction.
+
+    Args:
+        analysis: the capture.
+    """
     transactions = analysis.transactions
     if transactions.empty:
         st.info("No clear-text HTTP traffic was found in this capture. "
@@ -473,6 +529,9 @@ def show_tcp_page(analysis: CaptureAnalysis) -> None:
     """
     Every TCP connection; the selected one is described and its packets listed.
     The selected stream is also attached to the next question in the Ask AI tab.
+
+    Args:
+        analysis: the capture.
     """
     streams = analysis.streams
     if streams.empty:
@@ -593,7 +652,12 @@ def choose_flow(flows: pd.DataFrame) -> pd.Series | None:
 
 
 def show_flow_summary(flow: pd.Series) -> None:
-    """Client and server, packets, duration, start and end of the selected flow."""
+    """
+    Client and server, packets, duration, start and end of the selected flow.
+
+    Args:
+        flow: one row of the flows table.
+    """
     st.markdown(f"#### Flow {flow['flow']} · {flow['transport']}")
     columns = st.columns([3, 3, 2, 2])
     columns[0].metric("Client (source)", f"{flow['client_ip']}:{flow['client_port']}")
@@ -671,7 +735,15 @@ def show_extra_features(analysis: CaptureAnalysis, flow: pd.Series,
 
 def offer_feature_download(analysis: CaptureAnalysis, flow: pd.Series, basic: dict,
                            extra: dict) -> None:
-    """A button that downloads the flow's whole feature vector (basic + ours) as a one-row CSV."""
+    """
+    A button that downloads the flow's whole feature vector (basic + ours) as a one-row CSV.
+
+    Args:
+        analysis: the capture (for the file name).
+        flow: the selected flow.
+        basic: its basic features (from show_basic_features).
+        extra: our features (from show_extra_features).
+    """
     vector = {"file": analysis.file_name, "flow": int(flow["flow"]),
               "client": f"{flow['client_ip']}:{flow['client_port']}",
               "server": f"{flow['server_ip']}:{flow['server_port']}",
@@ -683,7 +755,12 @@ def offer_feature_download(analysis: CaptureAnalysis, flow: pd.Series, basic: di
 
 
 def show_flows_page(analysis: CaptureAnalysis) -> None:
-    """The flows of the capture; for the selected flow, its details, basic features and our own features."""
+    """
+    The flows of the capture; for the selected flow, its details, basic features and our own features.
+
+    Args:
+        analysis: the capture.
+    """
     flows, flow_packets = load_flows(analysis, capture_key(analysis))
     show_flow_definition()
     if flows.empty:
@@ -713,11 +790,16 @@ CONFIDENCE_BADGES = {"high": "🟢 high", "medium": "🟡 medium", "low": "🔴 
 
 def is_rtl(text: str) -> bool:
     """
-    True when the text is mainly Hebrew.
+    Is the text mainly Hebrew?
 
     Hebrew answers contain many English technical terms (GET, frame,
     httpbin.org...), so Hebrew only needs to be at least half as frequent as
     Latin letters to count as a Hebrew text.
+
+    Args:
+        text: any text.
+    Returns:
+        True if it should be shown from right to left.
     """
     hebrew = len(HEBREW_LETTER.findall(text))
     latin = len(LATIN_LETTER.findall(text))
@@ -725,7 +807,12 @@ def is_rtl(text: str) -> bool:
 
 
 def show_text(text: str) -> None:
-    """Show markdown, right-aligned and right-to-left when the text is Hebrew."""
+    """
+    Show markdown, right-aligned and right-to-left when the text is Hebrew.
+
+    Args:
+        text: the markdown text.
+    """
     if is_rtl(text):
         # blank lines around the text keep markdown (bold, `code`, lists) working
         st.markdown(f'<div dir="rtl" style="text-align: right">\n\n{text}\n\n</div>',
@@ -735,7 +822,14 @@ def show_text(text: str) -> None:
 
 
 def known_stream_numbers(analysis: CaptureAnalysis) -> set:
-    """The TCP stream numbers of the capture."""
+    """
+    The TCP stream numbers of the capture.
+
+    Args:
+        analysis: the capture.
+    Returns:
+        A set of numbers (empty if there is no TCP).
+    """
     return set(analysis.streams["stream"]) if not analysis.streams.empty else set()
 
 
@@ -763,6 +857,10 @@ def show_attached_stream(analysis: CaptureAnalysis, stream_index: int) -> None:
     """
     The chip inside the question box that shows which TCP stream is sent with the
     next question (like an attached file); its ✕ button detaches it.
+
+    Args:
+        analysis: the capture.
+        stream_index: the attached stream.
     """
     description = describe_stream(analysis, stream_index)
     with st.container(horizontal=True, vertical_alignment="center", gap="small",
@@ -806,6 +904,13 @@ def answer_question(question: str, analysis: CaptureAnalysis, settings: AiSettin
         question: the user's question.
         analysis: the capture the question is about.
         settings: the AI settings from the sidebar.
+
+    Pseudocode:
+        find the TCP stream the question is about, if there is one
+        build the context (what the model may know about the capture)
+        send the question and the context to Gemini
+        check every frame that the answer cites against the capture
+        put the answer first in the history, or show why the request failed
     """
     selected_stream = stream_for_question(question, analysis)
     context = build_context(analysis, selected_stream, settings.include_facts)
@@ -826,6 +931,11 @@ def show_answer(question: str, result: AiAnswer, used_stream: int | None) -> Non
     """
     One question and its answer, with the model's confidence, warnings and the
     evidence checked against the capture.
+
+    Args:
+        question: the question.
+        result: the answer, after verify_evidence.
+        used_stream: the TCP stream that was sent with the question, or None.
     """
     with st.container(border=True):
         show_text(f"**❓ {question}**")
@@ -841,8 +951,8 @@ def show_answer(question: str, result: AiAnswer, used_stream: int | None) -> Non
         if result.verification:
             st.markdown("**Evidence (verified against the capture):**")
             evidence = pd.DataFrame(result.verification)
-            evidence.insert(2, "model_says",
-                            [e.get("description", "") for e in result.evidence][:len(evidence)])
+            descriptions = [item.get("description", "") for item in result.evidence]
+            evidence.insert(2, "model_says", descriptions[:len(evidence)])
             st.dataframe(evidence, hide_index=True, width="stretch")
 
 
@@ -855,6 +965,10 @@ def show_ai_page(analysis: CaptureAnalysis, settings: AiSettings) -> None:
     of being pinned to the bottom, where the tab bar is. (Its RTL typing is in
     style.css.) A stream number written in the question ("stream 23") wins over
     the attached stream.
+
+    Args:
+        analysis: the capture.
+        settings: the AI settings from the sidebar.
     """
     attached = st.session_state.get("ai_stream")
     has_attached = attached in known_stream_numbers(analysis)
@@ -891,26 +1005,31 @@ def exposed_in_clear_text(transactions: pd.DataFrame) -> list[dict]:
         e-mails and phone numbers masked), full URLs, User-Agents and cookie headers.
     """
     exposed = []
-    for _, tx in transactions.iterrows():
-        frame = tx["request_frame"]
-        for kind, params in (("form field", tx["form_params"]),
-                             ("URL parameter", tx["query_params"])):
+    for _, transaction in transactions.iterrows():
+        frame = transaction["request_frame"]
+        for kind, params in (("form field", transaction["form_params"]),
+                             ("URL parameter", transaction["query_params"])):
             for name, value in params.items():
                 exposed.append({"frame": frame, "what": f"{kind}: {name}",
                                 "value": mask_personal_data(str(value))})
         exposed.append({"frame": frame, "what": "full URL",
-                        "value": f"http://{tx['host']}{tx['uri']}"[:120]})
-        if tx["user_agent"]:
+                        "value": f"http://{transaction['host']}{transaction['uri']}"[:120]})
+        if transaction["user_agent"]:
             exposed.append({"frame": frame, "what": "browser (User-Agent)",
-                            "value": tx["user_agent"][:120]})
-        if "cookie:" in tx["request_headers"].lower():
+                            "value": transaction["user_agent"][:120]})
+        if "cookie:" in transaction["request_headers"].lower():
             exposed.append({"frame": frame, "what": "cookie header",
                             "value": "(session cookie sent in clear text)"})
     return exposed
 
 
 def show_clear_text_exposure(transactions: pd.DataFrame) -> None:
-    """The left column of the report: what was readable in clear-text HTTP."""
+    """
+    The left column of the report: what was readable in clear-text HTTP.
+
+    Args:
+        transactions: the HTTP transactions.
+    """
     st.markdown("##### Readable in clear-text HTTP")
     if transactions.empty:
         st.success("No clear-text HTTP requests — page contents and form data were not exposed.")
@@ -924,7 +1043,12 @@ def show_clear_text_exposure(transactions: pd.DataFrame) -> None:
 
 
 def show_tls_exposure(streams: pd.DataFrame) -> None:
-    """The right column of the report: what is still visible in encrypted HTTPS (site names, sizes)."""
+    """
+    The right column of the report: what is still visible in encrypted HTTPS (site names, sizes).
+
+    Args:
+        streams: the TCP streams.
+    """
     st.markdown("##### Still visible in encrypted HTTPS")
     tls = streams[streams["app_protocol"] == "TLS"] if not streams.empty else streams
     if tls.empty:
@@ -942,7 +1066,12 @@ def show_tls_exposure(streams: pd.DataFrame) -> None:
 
 
 def show_exposure_page(analysis: CaptureAnalysis) -> None:
-    """What could an eavesdropper on this network learn: clear-text HTTP vs. encrypted HTTPS."""
+    """
+    What could an eavesdropper on this network learn: clear-text HTTP vs. encrypted HTTPS.
+
+    Args:
+        analysis: the capture.
+    """
     streams, transactions = analysis.streams, analysis.transactions
     st.markdown("#### What could an eavesdropper on this network learn?")
     st.caption("Compares what is readable in clear-text HTTP with what is still visible "

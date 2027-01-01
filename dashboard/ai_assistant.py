@@ -123,39 +123,39 @@ def _clean(value):
     return value
 
 
-def _transaction_for_context(tx: pd.Series) -> dict:
+def _transaction_for_context(transaction: pd.Series) -> dict:
     """
     A compact version of one HTTP transaction for the model.
 
     Args:
-        tx: one row of analysis.transactions.
+        transaction: one row of analysis.transactions.
     Returns:
         A JSON-ready dict (long fields such as the URI and the body are cut).
     """
     return {
-        "id": _clean(tx["id"]),
-        "tcp_stream": _clean(tx["stream"]),
-        "request_frame": _clean(tx["request_frame"]),
-        "response_frame": _clean(tx["response_frame"]),
-        "request_time_s": round(float(tx["request_time"]), 6),
-        "response_time_ms": _clean(tx["response_time_ms"]),
-        "method": tx["method"],
-        "host": tx["host"],
-        "uri": (tx["uri"] or "")[:150],
-        "http_version": tx["http_version"],
-        "client": f"{tx['client_ip']}:{tx['client_port']}",
-        "server": f"{tx['server_ip']}:{tx['server_port']}",
-        "status": _clean(tx["status"]),
-        "reason": tx["reason"],
-        "content_type": _clean(tx["content_type"]),
-        "content_length": _clean(tx["content_length"]),
-        "server_header": _clean(tx["server_header"]),
-        "user_agent": tx["user_agent"],
-        "response_tcp_segments": _clean(tx["response_segments"]),
-        "response_segment_frames": list(tx["response_segment_frames"]),
-        "query_params": tx["query_params"],
-        "form_params": tx["form_params"],
-        "request_body_preview": (tx["request_body"] or "")[:400],
+        "id": _clean(transaction["id"]),
+        "tcp_stream": _clean(transaction["stream"]),
+        "request_frame": _clean(transaction["request_frame"]),
+        "response_frame": _clean(transaction["response_frame"]),
+        "request_time_s": round(float(transaction["request_time"]), 6),
+        "response_time_ms": _clean(transaction["response_time_ms"]),
+        "method": transaction["method"],
+        "host": transaction["host"],
+        "uri": (transaction["uri"] or "")[:150],
+        "http_version": transaction["http_version"],
+        "client": f"{transaction['client_ip']}:{transaction['client_port']}",
+        "server": f"{transaction['server_ip']}:{transaction['server_port']}",
+        "status": _clean(transaction["status"]),
+        "reason": transaction["reason"],
+        "content_type": _clean(transaction["content_type"]),
+        "content_length": _clean(transaction["content_length"]),
+        "server_header": _clean(transaction["server_header"]),
+        "user_agent": transaction["user_agent"],
+        "response_tcp_segments": _clean(transaction["response_segments"]),
+        "response_segment_frames": list(transaction["response_segment_frames"]),
+        "query_params": transaction["query_params"],
+        "form_params": transaction["form_params"],
+        "request_body_preview": (transaction["request_body"] or "")[:400],
     }
 
 
@@ -193,17 +193,31 @@ def _packet_size_facts(packets: pd.DataFrame) -> dict:
     }
 
 
-def _request_text(tx: pd.Series) -> str:
-    """The request of a transaction as short text, e.g. "GET httpbin.org/forms/post"."""
-    return f"{tx['method']} {tx['host']}{tx['path']}"
+def _request_text(transaction: pd.Series) -> str:
+    """
+    The request of a transaction as short text.
+
+    Args:
+        transaction: one row of analysis.transactions.
+    Returns:
+        For example "GET httpbin.org/forms/post".
+    """
+    return f"{transaction['method']} {transaction['host']}{transaction['path']}"
 
 
-def _timed_transaction(tx: pd.Series) -> dict:
-    """An answered transaction with its frames and response time (for slowest / fastest)."""
-    return {"id": int(tx["id"]), "request_frame": int(tx["request_frame"]),
-            "response_frame": int(tx["response_frame"]),
-            "response_time_ms": float(tx["response_time_ms"]),
-            "request": _request_text(tx)}
+def _timed_transaction(transaction: pd.Series) -> dict:
+    """
+    An answered transaction with its frames and response time (for slowest / fastest).
+
+    Args:
+        transaction: one row of analysis.transactions.
+    Returns:
+        id, request_frame, response_frame, response_time_ms and request.
+    """
+    return {"id": int(transaction["id"]), "request_frame": int(transaction["request_frame"]),
+            "response_frame": int(transaction["response_frame"]),
+            "response_time_ms": float(transaction["response_time_ms"]),
+            "request": _request_text(transaction)}
 
 
 def _response_time_facts(transactions: pd.DataFrame) -> dict:
@@ -244,13 +258,14 @@ def _http_count_facts(transactions: pd.DataFrame) -> dict:
         "requests_per_method": {method: int(count) for method, count
                                 in transactions["method"].value_counts().items()},
         "http_errors": [
-            {"id": int(tx["id"]), "status": int(tx["status"]), "request_frame": int(tx["request_frame"]),
-             "response_frame": int(tx["response_frame"]), "request": _request_text(tx)}
-            for _, tx in transactions[transactions["status"] >= 400].iterrows()],
+            {"id": int(transaction["id"]), "status": int(transaction["status"]),
+             "request_frame": int(transaction["request_frame"]),
+             "response_frame": int(transaction["response_frame"]), "request": _request_text(transaction)}
+            for _, transaction in transactions[transactions["status"] >= 400].iterrows()],
         "requests_without_response": [
-            {"id": int(tx["id"]), "request_frame": int(tx["request_frame"]),
-             "request": _request_text(tx), "tcp_stream": int(tx["stream"])}
-            for _, tx in transactions[transactions["response_frame"].isna()].iterrows()],
+            {"id": int(transaction["id"]), "request_frame": int(transaction["request_frame"]),
+             "request": _request_text(transaction), "tcp_stream": int(transaction["stream"])}
+            for _, transaction in transactions[transactions["response_frame"].isna()].iterrows()],
     }
 
 
@@ -304,7 +319,14 @@ def _stream_events(stream: pd.Series, timeline: pd.DataFrame) -> list[str]:
 
 
 def _packet_list(timeline: pd.DataFrame) -> list[dict]:
-    """The first MAX_STREAM_PACKETS_IN_CONTEXT packets of a stream, as JSON-ready dicts."""
+    """
+    The packets of a stream for the model.
+
+    Args:
+        timeline: the packets (from stream_timeline).
+    Returns:
+        The first MAX_STREAM_PACKETS_IN_CONTEXT packets, as JSON-ready dicts.
+    """
     return [
         {"frame": int(packet.frame), "rel_time": round(float(packet.rel_time), 6),
          "direction": packet.direction, "flags": packet.tcp_flags,
@@ -341,7 +363,7 @@ def describe_stream(analysis: CaptureAnalysis, stream_index: int) -> dict:
         "start_s": round(float(stream["start_rel"]), 6),
         "duration_s": round(float(stream["duration"]), 6),
         "events": _stream_events(stream, timeline),
-        "http_transaction_ids": ([int(tx_id) for tx_id in stream_transactions["id"]]
+        "http_transaction_ids": ([int(number) for number in stream_transactions["id"]]
                                  if not stream_transactions.empty else []),
         "packets_truncated": len(timeline) > MAX_STREAM_PACKETS_IN_CONTEXT,
         "packet_list": _packet_list(timeline),
@@ -349,7 +371,14 @@ def describe_stream(analysis: CaptureAnalysis, stream_index: int) -> dict:
 
 
 def _summary_for_context(summary: dict) -> dict:
-    """The capture summary under the names the model sees (start_time, protocol_packet_counts...)."""
+    """
+    The capture summary under the names the model sees (start_time, protocol_packet_counts...).
+
+    Args:
+        summary: analysis.summary.
+    Returns:
+        The same values, as a JSON-ready dict.
+    """
     return {
         "file": summary["file"], "packet_count": summary["packet_count"],
         "start_time": summary["start"], "end_time": summary["end"],
@@ -361,7 +390,14 @@ def _summary_for_context(summary: dict) -> dict:
 
 
 def _tls_streams_for_context(streams: pd.DataFrame) -> list[dict]:
-    """The largest TLS (HTTPS) streams, at most MAX_TLS_STREAMS_IN_CONTEXT, with their SNI."""
+    """
+    The largest TLS (HTTPS) streams, with their server names.
+
+    Args:
+        streams: analysis.streams.
+    Returns:
+        At most MAX_TLS_STREAMS_IN_CONTEXT JSON-ready dicts, most bytes first.
+    """
     if streams.empty:                       # no TCP at all, for example a capture of our UDP protocol
         return []
     tls = streams[streams["app_protocol"] == "TLS"]
@@ -372,6 +408,23 @@ def _tls_streams_for_context(streams: pd.DataFrame) -> list[dict]:
         for _, stream in tls.sort_values("bytes", ascending=False)
                             .head(MAX_TLS_STREAMS_IN_CONTEXT).iterrows()
     ]
+
+
+def _marked_rows(run: transport.Run) -> pd.DataFrame:
+    """
+    The rows of the timeline that the model should know about.
+
+    Args:
+        run: the connection.
+    Returns:
+        Every row with a mark. In a long run every loss causes many duplicate ACKs and
+        gaps, so only the losses, the timeouts and the retransmissions stay.
+    """
+    timeline = transport.timeline(run)
+    marked = timeline[timeline["marks"] != ""]
+    if len(marked) > MAX_RUN_EVENTS_IN_CONTEXT:
+        marked = marked[(marked["source"] == "log") | marked["marks"].str.contains(transport.RETRANSMISSION)]
+    return marked
 
 
 def describe_run(run: transport.Run, capture_start: float) -> dict:
@@ -389,21 +442,24 @@ def describe_run(run: transport.Run, capture_start: float) -> dict:
     offset = run.start - capture_start
     frame_times = dict(zip(run.messages["frame"], run.messages["time"]))
 
-    def row(frame, time: float, what: str, **more) -> dict:
+    def moment(frame, time: float, what: str, **more) -> dict:
         """
         One frame, or one log event without a frame. A frame always has its own time. (The
         log knows when a message was sent, and the frame is there only after the delay.)
+
+        Args:
+            frame: the frame number, or None / NA for an event that is only in the log.
+            time: seconds from the start of the run.
+            what: what happened.
+            more: other fields for the model.
+        Returns:
+            frame, time_s (seconds from the start of the capture), what, and the other fields.
         """
         frame = None if frame is None or pd.isna(frame) else int(frame)
         seconds = frame_times.get(frame, time) + offset
         return {"frame": frame, "time_s": round(float(seconds), 6), "what": what, **more}
 
-    timeline = transport.timeline(run)
-    marked = timeline[timeline["marks"] != ""]
-    if len(marked) > MAX_RUN_EVENTS_IN_CONTEXT:
-        # Every loss causes many duplicate ACKs and gaps. In a long run only the losses, the
-        # timeouts and the retransmissions stay.
-        marked = marked[(marked["source"] == "log") | marked["marks"].str.contains(transport.RETRANSMISSION)]
+    marked = _marked_rows(run)
     return {
         "client": run.client, "server": run.server, "connection": run.conn,
         "congestion_control": transport.algorithm(run),
@@ -411,11 +467,11 @@ def describe_run(run: transport.Run, capture_start: float) -> dict:
         "numbers": {name: round(value, 3) if isinstance(value, float) else value
                     for name, value in transport.summary(run).items()},
         "checks": [{"name": check.name, "status": check.status, "explanation": check.explanation,
-                    "evidence": [row(seen["frame"], seen["time"], seen["what"])
+                    "evidence": [moment(seen["frame"], seen["time"], seen["what"])
                                  for seen in check.evidence[:MAX_CHECK_EVIDENCE_IN_CONTEXT]]}
                    for check in run_checks(run)],
         "events_truncated": len(marked) > MAX_RUN_EVENTS_IN_CONTEXT,
-        "events": [row(event.frame, event.time, event.marks, type=event.type,
+        "events": [moment(event.frame, event.time, event.marks, type=event.type,
                        segment=None if pd.isna(event.seq) else f"M{event.seq}")
                    for event in marked.head(MAX_RUN_EVENTS_IN_CONTEXT).itertuples()],
     }
@@ -439,7 +495,7 @@ def build_context(analysis: CaptureAnalysis, selected_stream: int | None = None,
     context = {
         "capture_summary": _summary_for_context(analysis.summary),
         "http_transactions_truncated": len(transactions) > MAX_TRANSACTIONS_IN_CONTEXT,
-        "http_transactions": [_transaction_for_context(tx) for _, tx
+        "http_transactions": [_transaction_for_context(transaction) for _, transaction
                               in transactions.head(MAX_TRANSACTIONS_IN_CONTEXT).iterrows()],
         "https_tls_streams": _tls_streams_for_context(analysis.streams),
     }
@@ -475,6 +531,12 @@ def build_prompt(question: str, context_json: str) -> str:
 
     The language is written after the question, because a general rule in the system prompt
     was not enough: the model answered English questions in Hebrew.
+
+    Args:
+        question: the user's question.
+        context_json: the context as JSON text.
+    Returns:
+        The text to send to the model.
     """
     if re.search(r"[\u0590-\u05FF]", question):
         language = "in Hebrew"
@@ -547,7 +609,7 @@ def parse_model_reply(text: str) -> AiAnswer:
                         warnings=["The model did not return valid JSON; showing raw text."])
     return AiAnswer(
         answer=str(data.get("answer", "")),
-        evidence=[e for e in data.get("evidence", []) if isinstance(e, dict)],
+        evidence=[item for item in data.get("evidence", []) if isinstance(item, dict)],
         confidence=str(data.get("confidence", "low")).lower(),
         caveats=str(data.get("caveats", "") or ""),
         raw_text=text,
@@ -555,7 +617,14 @@ def parse_model_reply(text: str) -> AiAnswer:
 
 
 def _log_events(analysis: CaptureAnalysis) -> list[tuple[float, str]]:
-    """The time (from the start of the capture) and the text of every event that has no frame."""
+    """
+    What happened in the runs of our protocol and has no frame: losses and timeouts.
+
+    Args:
+        analysis: the analysed capture.
+    Returns:
+        (seconds from the start of the capture, text) for every event.
+    """
     events = []
     for run in analysis.runs[:MAX_RUNS_IN_CONTEXT]:
         offset = run.start - analysis.packets["time"].iloc[0]
@@ -651,16 +720,17 @@ def verify_evidence(result: AiAnswer, analysis: CaptureAnalysis) -> AiAnswer:
             cited.add(frame)
         result.verification.append(verification)
 
-    mentioned = {int(n) for n in re.findall(r"(?i)frames?\s*#?\s*(\d+)", result.answer)}
-    unknown = sorted(n for n in mentioned - cited if n not in packets.index)
+    mentioned = {int(number) for number in re.findall(r"(?i)frames?\s*#?\s*(\d+)", result.answer)}
+    unknown = sorted(mentioned - cited - set(packets.index))
     if unknown:
         result.warnings.append(f"The answer mentions frames that do not exist: {unknown}")
     if not result.evidence:
         result.warnings.append("The model gave no evidence - treat the answer as unverified.")
-    if any(v["status"].startswith("❌") for v in result.verification):
+    statuses = [row["status"] for row in result.verification]
+    if any(status.startswith("❌") for status in statuses):
         result.warnings.append("Some cited evidence is invalid - the answer may be hallucinated.")
         result.confidence = "low"
-    elif any(v["status"] == NOT_CHECKED for v in result.verification):
+    elif NOT_CHECKED in statuses:
         result.warnings.append("Some evidence has no frame and no time, so it was not checked.")
         if result.confidence == "high":
             result.confidence = "medium"
@@ -668,5 +738,10 @@ def verify_evidence(result: AiAnswer, analysis: CaptureAnalysis) -> AiAnswer:
 
 
 def get_api_key() -> str | None:
-    """Read the Gemini key from the environment / .env file (never hard-coded)."""
+    """
+    Read the Gemini key from the environment / .env file (never hard-coded).
+
+    Returns:
+        The key, or None if it is not there.
+    """
     return os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")

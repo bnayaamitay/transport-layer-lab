@@ -25,7 +25,14 @@ FOLDERS = (DASHBOARD.parent / "captures",       # the runs of our protocol (reco
 
 
 def capture_files(folders: tuple[Path, ...] = FOLDERS) -> list[Path]:
-    """All the captures in these folders, by name. A folder that does not exist is skipped."""
+    """
+    All the captures in some folders.
+
+    Args:
+        folders: where to look. A folder that does not exist is skipped.
+    Returns:
+        Their paths, folder by folder, and by name inside a folder.
+    """
     return [path for folder in folders for path in sorted(folder.glob("*"))
             if path.suffix.lower() in CAPTURE_SUFFIXES]
 
@@ -36,6 +43,11 @@ def version_of(capture: Path) -> tuple[str, tuple[float, ...]]:
 
     The result is given to load_from_path. After a new recording with the same name the
     times are different, so the old analysis is not taken from the cache.
+
+    Args:
+        capture: the path of the capture.
+    Returns:
+        (the path as text, the time of the capture and of each log; 0 = there is no log).
     """
     files = [capture, *transport.log_paths(capture)]
     return str(capture), tuple(path.stat().st_mtime if path.exists() else 0.0 for path in files)
