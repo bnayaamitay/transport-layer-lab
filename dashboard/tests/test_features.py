@@ -14,6 +14,7 @@ from pcap_analyzer import analyze_pcap
 
 
 def flow_packets(name, flow_id):
+    """The packets of one flow in a recording."""
     _, packets = find_flows(analyze_pcap(capture_path(name)))
     return packets_of_flow(packets, flow_id)
 
@@ -31,16 +32,16 @@ def refused_flow():
 
 
 def test_vector_has_fixed_length(scenario1_flow, refused_flow):
-    a, b = basic_features(scenario1_flow), basic_features(refused_flow)
-    assert list(a) == list(b)                     # same keys, same order
-    assert len(a) == 3 * WINDOW + 6
+    long_flow, short_flow = basic_features(scenario1_flow), basic_features(refused_flow)
+    assert list(long_flow) == list(short_flow)    # same keys, same order
+    assert len(long_flow) == 3 * WINDOW + 6
 
 
 def test_scenario1_per_direction_totals(scenario1_flow):
-    f = basic_features(scenario1_flow)
-    assert f["real_packets"] == 19
-    assert (f["pkts_c2s"], f["bytes_c2s"]) == (10, 684)      # tshark: srcport 59434
-    assert (f["pkts_s2c"], f["bytes_s2c"]) == (9, 623)       # tshark: dstport 59434
+    features = basic_features(scenario1_flow)
+    assert features["real_packets"] == 19
+    assert (features["pkts_c2s"], features["bytes_c2s"]) == (10, 684)      # tshark: srcport 59434
+    assert (features["pkts_s2c"], features["bytes_s2c"]) == (9, 623)       # tshark: dstport 59434
 
 
 def test_scenario1_first_packets(scenario1_flow):
@@ -53,8 +54,8 @@ def test_scenario1_first_packets(scenario1_flow):
     assert table["iat"].iloc[0] == 0
     assert table["iat"].iloc[1] == pytest.approx(0.000078, abs=2e-6)
     # IATs add up to the duration of the window
-    f = basic_features(scenario1_flow)
-    assert table["iat"].sum() == pytest.approx(f["duration"])
+    features = basic_features(scenario1_flow)
+    assert table["iat"].sum() == pytest.approx(features["duration"])
 
 
 def test_padding_when_fewer_than_30_packets(refused_flow):
@@ -65,25 +66,25 @@ def test_padding_when_fewer_than_30_packets(refused_flow):
     assert (padded["iat"] == 0).all() and padded["frame"].isna().all()
     assert (real["direction"] != 0).all()
 
-    f = basic_features(refused_flow)
-    assert (f["pkts_c2s"], f["bytes_c2s"]) == (5, 280)       # 5 SYN of 56 bytes
-    assert (f["pkts_s2c"], f["bytes_s2c"]) == (5, 220)       # 5 RST of 44 bytes
-    assert f["size_11"] == 0 and f["dir_11"] == 0
+    features = basic_features(refused_flow)
+    assert (features["pkts_c2s"], features["bytes_c2s"]) == (5, 280)       # 5 SYN of 56 bytes
+    assert (features["pkts_s2c"], features["bytes_s2c"]) == (5, 220)       # 5 RST of 44 bytes
+    assert features["size_11"] == 0 and features["dir_11"] == 0
     # Windows retries the SYN about every 0.5 s
-    assert f["duration"] == pytest.approx(2.06, abs=0.01)
+    assert features["duration"] == pytest.approx(2.06, abs=0.01)
 
 
 def test_long_flow_is_cut_to_30_packets():
     """A V1 flow with many packets: only the first 30 are used, for every feature."""
     flows, packets = find_flows(analyze_pcap(capture_path("הקלטה 1.pcapng")))
     big = flows[flows["packets"] > 100].iloc[0]
-    pk = packets_of_flow(packets, big.flow)
-    f = basic_features(pk)
-    assert f["real_packets"] == WINDOW
-    assert f["pkts_c2s"] + f["pkts_s2c"] == WINDOW
-    assert f["bytes_c2s"] + f["bytes_s2c"] == pk["length"].head(WINDOW).sum()
-    assert f["duration"] == pytest.approx(pk["time"].iloc[WINDOW - 1] - pk["time"].iloc[0])
-    assert f["duration"] < big.duration
+    big_flow = packets_of_flow(packets, big.flow)
+    features = basic_features(big_flow)
+    assert features["real_packets"] == WINDOW
+    assert features["pkts_c2s"] + features["pkts_s2c"] == WINDOW
+    assert features["bytes_c2s"] + features["bytes_s2c"] == big_flow["length"].head(WINDOW).sum()
+    assert features["duration"] == pytest.approx(big_flow["time"].iloc[WINDOW - 1] - big_flow["time"].iloc[0])
+    assert features["duration"] < big.duration
 
 
 # ---------------------------------------------------------------------------
@@ -107,18 +108,18 @@ def test_every_extra_feature_has_an_explanation():
 
 def test_scenario1_application_features():
     """Same calc request twice, then a different one; the second answer is from the cache."""
-    (f, note), = extras_of("scenario1_server_only.pcapng")
+    (features, note), = extras_of("scenario1_server_only.pcapng")
     assert note is None
-    assert (f["messages_c2s"], f["messages_s2c"]) == (3, 3)
-    assert f["repeated_requests"] == 1 and f["cache_hits"] == 1
-    assert f["error_responses"] == 0 and f["modes"] == "calc: 3"
+    assert (features["messages_c2s"], features["messages_s2c"]) == (3, 3)
+    assert features["repeated_requests"] == 1 and features["cache_hits"] == 1
+    assert features["error_responses"] == 0 and features["modes"] == "calc: 3"
     # request -> response frames 4->6, 8->10, 12->14 (times from tshark)
     expected = ((0.0018862 - 0.0004343) + (0.0048789 - 0.0046617)
                 + (0.0052982 - 0.0051023)) / 3 * 1000
-    assert f["mean_response_ms"] == pytest.approx(expected, abs=0.002)
+    assert features["mean_response_ms"] == pytest.approx(expected, abs=0.002)
     # request, response, request, response, request, response: 5 turns, bursts of 1
-    assert f["direction_changes"] == 5 and f["max_burst"] == 1
-    assert f["outcome"] == "closed" and f["syn_attempts"] == 1
+    assert features["direction_changes"] == 5 and features["max_burst"] == 1
+    assert features["outcome"] == "closed" and features["syn_attempts"] == 1
 
 
 def test_scenario2_cache_saves_a_request_to_the_server():
@@ -158,10 +159,10 @@ def test_encrypted_flow_has_no_application_features():
     analysis = analyze_pcap(capture_path("הקלטה 3.pcapng"))
     flows, packets = find_flows(analysis)
     tls = flows[flows["app_protocol"] == "TLS"].iloc[0]
-    f, note = extra_features(packets_of_flow(packets, tls.flow), flow_payload(analysis, tls))
+    features, note = extra_features(packets_of_flow(packets, tls.flow), flow_payload(analysis, tls))
     assert "not our JSON-lines protocol" in note
-    assert f["messages_c2s"] is None
-    assert f["direction_changes"] >= 0 and f["outcome"] in {"open", "closed", "reset"}
+    assert features["messages_c2s"] is None
+    assert features["direction_changes"] >= 0 and features["outcome"] in {"open", "closed", "reset"}
 
 
 def test_json_message_split_over_two_segments():

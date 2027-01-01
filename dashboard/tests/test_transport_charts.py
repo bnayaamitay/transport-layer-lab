@@ -13,7 +13,8 @@ def series(figure):
     return {trace.name: trace for trace in figure.data if trace.name}
 
 
-def no_log(_):
+def no_log(_log):
+    """A change for real_run(): there is no log at all."""
     return []
 
 
@@ -48,8 +49,8 @@ def test_what_the_two_sides_agree_on_is_written_on_the_arrows():
 
 def test_a_dropped_message_does_not_reach_the_server():
     traces = series(charts.ladder(transport.timeline(real_run("5_small_window"))))
-    assert max(x for x in traces["dropped"].x if x is not None) < 1
-    assert max(x for x in traces["DATA"].x if x is not None) == 1
+    assert max(position for position in traces["dropped"].x if position is not None) < 1
+    assert max(position for position in traces["DATA"].x if position is not None) == 1
 
 
 def test_a_message_that_waited_in_the_network_is_drawn_as_a_slope():

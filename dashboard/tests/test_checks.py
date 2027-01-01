@@ -9,7 +9,7 @@ import hashlib
 
 import pytest
 
-from helpers import capture_path, event, frame, make_run, real_run
+from helpers import event, frame, make_run, real_run
 import checks
 from checks import FAIL, PASS, WARNING
 
@@ -23,6 +23,7 @@ def result(run, name):
 
 
 def frames(check):
+    """The frame numbers in the evidence of a check."""
     return [item["frame"] for item in check.evidence]
 
 
@@ -76,18 +77,29 @@ def test_the_evidence_names_the_timeout_that_was_ignored():
 # Changed runs: every change must be noticed by the right check
 # ---------------------------------------------------------------------------
 def find_frame(name, msg_type, number):
-    """The frame of the n-th message of a type (from 0) in a recorded scenario."""
+    """The frame of message number `number` (from 0) of one type in a recorded scenario."""
     rows = real_run(name).messages
     return int(rows.loc[rows["type"] == msg_type, "frame"].iloc[number])
 
 
 def without_frame(number):
+    """A change for real_run(): one frame is missing in the capture."""
     return lambda messages: {frame: message for frame, message in messages.items() if frame != number}
 
 
 def change_message(number, payload=None, **fields):
-    """Change header fields or the payload of the message in one frame."""
+    """
+    A change for real_run(): the message in one frame is different.
+
+    Args:
+        number: the frame.
+        payload: its new payload (None = no change).
+        fields: header fields with their new values.
+    Returns:
+        A function that gets {frame: Message} and returns it changed.
+    """
     def change(messages):
+        """The same messages, with a changed copy of one of them."""
         message = copy.deepcopy(messages[number])
         message.fields.update(fields)
         if payload is not None:
@@ -97,8 +109,18 @@ def change_message(number, payload=None, **fields):
 
 
 def change_events(name, change, **wanted):
-    """Apply `change` to the matching events of a log (None = remove the event)."""
+    """
+    A change for real_run(): some events of a log are different, or missing.
+
+    Args:
+        name: the name of the events.
+        change: gets an event and returns the new one (None = remove the event).
+        wanted: only events with these values are changed, e.g. cause="loss".
+    Returns:
+        A function that gets the events of a log and returns them changed.
+    """
     def edit(log):
+        """The same log, after `change` was applied to the matching events."""
         result = []
         for entry in log:
             if entry["event"] == name and all(entry.get(key) == value for key, value in wanted.items()):
@@ -136,8 +158,8 @@ def test_a_sequence_number_that_was_skipped():
 
 
 def test_new_segments_out_of_order():
-    run = make_run([frame(n, "client", "DATA", b"x", seq=seq, attempt=1)
-                    for n, seq in enumerate((0, 2, 1))])
+    run = make_run([frame(time, "client", "DATA", b"x", seq=seq, attempt=1)
+                    for time, seq in enumerate((0, 2, 1))])
     check = result(run, "Sequence numbers")
     assert check.status == FAIL and frames(check) == [3]
 
@@ -205,6 +227,7 @@ def test_a_change_of_the_window_that_is_not_in_the_log():
     seen = []
 
     def remove_the_fifth(entry):
+        """Removes the fifth event that it gets, and keeps the others."""
         seen.append(entry)
         return None if len(seen) == 5 else entry
     check = result(real_run("2_controlled_loss",

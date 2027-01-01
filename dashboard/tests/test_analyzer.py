@@ -30,27 +30,27 @@ def post_form():
 
 
 def test_get_request_and_response_frames(get_forms):
-    tx = get_forms.transactions.iloc[0]
-    assert (tx["method"], tx["host"], tx["uri"]) == ("GET", "httpbin.org", "/forms/post")
-    assert tx["request_frame"] == 221
-    assert tx["response_frame"] == 228           # Wireshark shows the reassembled response here
-    assert tx["status"] == 200
-    assert tx["response_segments"] == 2          # part 11: response spans 2 TCP segments
-    assert tx["content_type"].startswith("text/html")
+    transaction = get_forms.transactions.iloc[0]
+    assert (transaction["method"], transaction["host"], transaction["uri"]) == ("GET", "httpbin.org", "/forms/post")
+    assert transaction["request_frame"] == 221
+    assert transaction["response_frame"] == 228           # Wireshark shows the reassembled response here
+    assert transaction["status"] == 200
+    assert transaction["response_segments"] == 2          # part 11: response spans 2 TCP segments
+    assert transaction["content_type"].startswith("text/html")
 
 
 def test_favicon_404(get_forms):
-    tx = get_forms.transactions.iloc[1]
-    assert (tx["uri"], tx["status"], tx["request_frame"], tx["response_frame"]) == \
+    transaction = get_forms.transactions.iloc[1]
+    assert (transaction["uri"], transaction["status"], transaction["request_frame"], transaction["response_frame"]) == \
         ("/favicon.ico", 404, 233, 235)
 
 
 def test_post_form_parameters(post_form):
     answered = post_form.transactions.dropna(subset=["response_frame"])
-    tx = answered[answered["method"] == "POST"].iloc[0]
-    assert tx["request_frame"] == 62 and tx["response_frame"] == 65
-    assert tx["form_params"]["size"] == "large"
-    assert tx["form_params"]["topping"] == ["cheese", "onion"]
+    transaction = answered[answered["method"] == "POST"].iloc[0]
+    assert transaction["request_frame"] == 62 and transaction["response_frame"] == 65
+    assert transaction["form_params"]["size"] == "large"
+    assert transaction["form_params"]["topping"] == ["cheese", "onion"]
 
 
 def test_post_without_response_is_reported(post_form):
@@ -59,12 +59,12 @@ def test_post_without_response_is_reported(post_form):
 
 
 def test_reassembly_handles_out_of_order_and_retransmission():
-    segs = [Segment(seq=110, payload=b"world", frame=2, time=2.0),   # arrives first
-            Segment(seq=100, payload=b"hello12345", frame=3, time=3.0),
-            Segment(seq=100, payload=b"hello12345", frame=4, time=4.0)]  # retransmission
-    data, chunks = reassemble(segs)
+    segments = [Segment(seq=110, payload=b"world", frame=2, time=2.0),   # arrives first
+                Segment(seq=100, payload=b"hello12345", frame=3, time=3.0),
+                Segment(seq=100, payload=b"hello12345", frame=4, time=4.0)]  # retransmission
+    data, chunks = reassemble(segments)
     assert data == b"hello12345world"
-    assert [c[2] for c in chunks] == [3, 2]
+    assert [frame for _, _, frame, _ in chunks] == [3, 2]
 
 
 def test_tls_sni_is_extracted(post_form):
@@ -80,9 +80,9 @@ def test_personal_data_is_masked():
 
 
 def test_context_contains_no_raw_packets(get_forms):
-    ctx = build_context(get_forms, selected_stream=23)
-    assert ctx["precomputed_facts"]["slowest_transaction"]["request_frame"] == 221
-    assert ctx["selected_stream"]["tcp_stream"] == 23
+    context = build_context(get_forms, selected_stream=23)
+    assert context["precomputed_facts"]["slowest_transaction"]["request_frame"] == 221
+    assert context["selected_stream"]["tcp_stream"] == 23
 
 
 def test_largest_packet_fact(recording_1):
@@ -98,7 +98,7 @@ def test_hallucinated_evidence_is_detected(get_forms):
              '              {"frame": 99999, "timestamp_s": null, "description": "fake"}],'
              ' "confidence": "high", "caveats": ""}')
     result = verify_evidence(parse_model_reply(reply), get_forms)
-    statuses = [v["status"] for v in result.verification]
+    statuses = [row["status"] for row in result.verification]
     assert statuses[0].startswith("⚠️")          # wrong timestamp for a real frame
     assert statuses[1].startswith("❌")          # frame does not exist
     assert result.confidence == "low"

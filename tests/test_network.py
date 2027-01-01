@@ -17,9 +17,11 @@ class Recorder(list):
     """A log that keeps the events in a list."""
 
     def __call__(self, event, **fields):
+        """Keep one event."""
         self.append((event, fields))
 
     def seqs(self, event):
+        """The segment numbers of all the events with this name."""
         return [fields["seq"] for name, fields in self if name == event]
 
 
@@ -36,11 +38,13 @@ def sockets():
 
 
 def make_link(sockets, log, **settings):
+    """An emulated link between the two sockets. Without loss and delay, unless the test asks for them."""
     values = {"loss_prob": 0.0, "delay_ms": 0.0, "seed": 1, "drop": (), **settings}
     return EmulatedLink(sockets[0], sockets[2], CONN, log=log, **values)
 
 
 def receive(listening, count):
+    """Wait for `count` messages and decode them."""
     return [messages.decode(listening.recvfrom(65535)[0]) for _ in range(count)]
 
 

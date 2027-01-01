@@ -25,6 +25,19 @@ class Transfer:
 
     def __init__(self, data, size, window, cc, dynamic=False, timeout=0.3, data_loss=0.0,
                  ack_loss=0.0, jitter=0.0, seed=1):
+        """
+        Args:
+            data: the message.
+            size: the message size that the server allows at first.
+            window: window_size of the client.
+            cc: "cubic" or "compound".
+            dynamic: may the server change the message size?
+            timeout: seconds until a retransmission.
+            data_loss, ack_loss: the chance to lose a message in each direction, 0 to 1.
+            jitter: the largest extra delay of a message, in seconds. Above 0, messages can
+                    overtake each other.
+            seed: the same seed gives the same network.
+        """
         self.data = data
         self.window = window
         self.random = random.Random(seed)
@@ -37,12 +50,20 @@ class Transfer:
         self.sender = Sender(data, window, timeout, control, size, RECEIVE_WINDOW)
 
     def travel(self, direction, message, loss):
-        """Send a message to the other side, unless the network loses it."""
+        """
+        Send a message to the other side, unless the network loses it.
+
+        Args:
+            direction: "data" or "ack".
+            message: what arrives there.
+            loss: the chance to lose it.
+        """
         if self.random.random() >= loss:
             arrives = self.now + RTT / 2 + self.random.uniform(0, self.jitter)
             heapq.heappush(self.events, (arrives, next(self.order), direction, message))
 
     def transmit(self, packets):
+        """Put what the sender decided to send on the network. No packet may be too large."""
         for packet in packets:
             assert len(packet.payload) <= self.sender.max_msg_size
             self.travel("data", packet, self.data_loss)

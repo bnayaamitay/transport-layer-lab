@@ -24,6 +24,7 @@ def make_sender(bug, window):
 
 
 def numbers(packets):
+    """The segment numbers of some packets."""
     return [packet.seq for packet in packets]
 
 
@@ -55,6 +56,7 @@ def port(tmp_path, monkeypatch):
 
 
 def run_program(tmp_path, *arguments):
+    """Run broken_client.py with these arguments, as a user does, and wait until it ends."""
     return subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "broken_client.py"), *arguments],
                           cwd=tmp_path, capture_output=True, text=True, timeout=20)
 
