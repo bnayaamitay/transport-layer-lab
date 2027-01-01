@@ -143,6 +143,12 @@ class _MessageSize:
             self._set(self.current // 2)
 
     def _set(self, size: int) -> None:
-        """Change the size, inside the legal range."""
+        """
+        Change the size, inside the legal range.
+
+        Args:
+            size: the wanted size. It is moved to the nearest end of the range if it
+                  is outside of it.
+        """
         self.current = min(max(size, self._smallest), self._largest)
         self.largest_announced = max(self.largest_announced, self.current)

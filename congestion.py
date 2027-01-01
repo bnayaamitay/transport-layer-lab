@@ -31,7 +31,24 @@ RecordChange = Callable[..., None]
 
 
 def _ignore(**change: Any) -> None:
-    """Default for `record`: nobody wants the log."""
+    """
+    Default for `record`: do nothing, because nobody wants the log.
+
+    Args:
+        change: the change of the window.
+    """
+
+
+def _to_ms(seconds: Optional[float]) -> Optional[float]:
+    """
+    Seconds -> milliseconds, for the log.
+
+    Args:
+        seconds: a time, or None if it was not measured yet.
+    Returns:
+        Milliseconds with 3 digits after the point, or None.
+    """
+    return None if seconds is None else round(seconds * 1000, 3)
 
 
 class CongestionControl:
@@ -54,15 +71,30 @@ class CongestionControl:
         self._record = record or _ignore
 
     def total(self) -> float:
-        """The whole send window, as a decimal number."""
+        """
+        The whole send window.
+
+        Returns:
+            Packets, as a decimal number.
+        """
         return self.cwnd
 
     def window(self) -> int:
-        """How many packets may be in flight now (at least 1)."""
+        """
+        How many packets may be in flight now.
+
+        Returns:
+            total() rounded down, but at least 1.
+        """
         return max(int(self.total()), 1)
 
     def details(self) -> Dict[str, Any]:
-        """The algorithm's variables, for the log."""
+        """
+        The algorithm's variables, for the log.
+
+        Returns:
+            name -> value, with 3 digits after the point.
+        """
         raise NotImplementedError
 
     def on_ack(self, ack: int, now: float, rtt: Optional[float], next_seq: int) -> None:
@@ -79,11 +111,23 @@ class CongestionControl:
         raise NotImplementedError
 
     def on_loss(self, seq: int, now: float) -> None:
-        """Three duplicate ACKs: packet `seq` was lost, but later ones still arrive."""
+        """
+        Three duplicate ACKs: one packet was lost, but later ones still arrive.
+
+        Args:
+            seq: the lost packet.
+            now: the current time.
+        """
         raise NotImplementedError
 
     def on_timeout(self, seq: int, now: float) -> None:
-        """The timer of packet `seq` ran out: nothing gets through."""
+        """
+        The timer of a packet ran out: nothing gets through.
+
+        Args:
+            seq: the packet.
+            now: the current time.
+        """
         raise NotImplementedError
 
     def _report(self, before: tuple, cause: str, **number: int) -> None:
@@ -100,7 +144,12 @@ class CongestionControl:
                          **number, **self.details())
 
     def _snapshot(self) -> tuple:
-        """The values whose change is worth a log line. The first one is the whole window."""
+        """
+        The values whose change is worth a log line.
+
+        Returns:
+            A tuple. The first value is always the whole window.
+        """
         return (self.total(),)
 
 
@@ -126,13 +175,20 @@ class Cubic(CongestionControl):
         """Args: see CongestionControl."""
         super().__init__(max_window, record)
         self.w_max: Optional[float] = None         # the window before the last congestion event
-        self.k = 0.0
+        self.k = 0.0                               # K: seconds until the window is back at Wmax
         self.epoch_start: Optional[float] = None   # when that event happened (t = 0)
 
     def target(self, now: float) -> float:
-        """W(t): the window the cubic function wants at this moment."""
-        t = now - self.epoch_start
-        return self.C * (t - self.k) ** 3 + self.w_max
+        """
+        W(t): the window the cubic function wants at this moment.
+
+        Args:
+            now: the current time.
+        Returns:
+            Packets, as a decimal number.
+        """
+        elapsed = now - self.epoch_start           # t in the formula
+        return self.C * (elapsed - self.k) ** 3 + self.w_max
 
     def on_ack(self, ack: int, now: float, rtt: Optional[float], next_seq: int) -> None:
         """
@@ -160,14 +216,22 @@ class Cubic(CongestionControl):
         self._report(before, cause, ack=ack)
 
     def on_loss(self, seq: int, now: float) -> None:
-        """Remember Wmax, keep 70% of the window and start a new cubic curve."""
+        """
+        Remember Wmax, keep 70% of the window and start a new cubic curve.
+
+        Args: see CongestionControl.on_loss().
+        """
         before = self._snapshot()
         self._start_epoch(now)
         self.cwnd = max(self.BETA * self.cwnd, 1.0)
         self._report(before, "loss", seq=seq)
 
     def on_timeout(self, seq: int, now: float) -> None:
-        """Remember Wmax and go back to one packet. Slow start then climbs to 70% of Wmax."""
+        """
+        Remember Wmax and go back to one packet. Slow start then climbs to 70% of Wmax.
+
+        Args: see CongestionControl.on_timeout().
+        """
         before = self._snapshot()
         self._start_epoch(now)
         self.cwnd = 1.0
@@ -192,7 +256,11 @@ class Cubic(CongestionControl):
         self.epoch_start = now
 
     def details(self) -> Dict[str, Any]:
-        """cwnd, ssthresh, Wmax and K, for the log."""
+        """
+        cwnd, ssthresh, Wmax and K, for the log.
+
+        Returns: see CongestionControl.details().
+        """
         return {"cwnd": round(self.cwnd, 3), "ssthresh": round(self.ssthresh, 3),
                 "w_max": None if self.w_max is None else round(self.w_max, 3),
                 "k": round(self.k, 3)}
@@ -239,7 +307,12 @@ class Compound(CongestionControl):
         self.round_end = 0                         # the ACK of this packet ends the round trip
 
     def total(self) -> float:
-        """cwnd + dwnd, but not above the limit."""
+        """
+        cwnd + dwnd, but not above the limit.
+
+        Returns:
+            Packets, as a decimal number.
+        """
         return min(self.cwnd + self.dwnd, self.max_window)
 
     def on_ack(self, ack: int, now: float, rtt: Optional[float], next_seq: int) -> None:
@@ -249,6 +322,7 @@ class Compound(CongestionControl):
             cwnd < ssthresh  slow start: +1 packet per ACK, dwnd is not used
             otherwise        cwnd grows by 1 / window per ACK (+1 per round trip),
                              and once per round trip dwnd reacts to the delay
+            at the end       cwnd + dwnd is cut to the limit, dwnd first
 
         A round trip ends with the ACK of the first packet that was sent after
         the round trip began.
@@ -297,7 +371,11 @@ class Compound(CongestionControl):
         return ", high delay"
 
     def on_loss(self, seq: int, now: float) -> None:
-        """Cut the whole window (cwnd + dwnd) to half."""
+        """
+        Cut the whole window (cwnd + dwnd) to half.
+
+        Args: see CongestionControl.on_loss().
+        """
         before = self._snapshot()
         half_of_total = self.BETA * self.total()
         self.cwnd = max(self.BETA * self.cwnd, 1.0)
@@ -310,6 +388,8 @@ class Compound(CongestionControl):
         Go back to one packet and give up the delay-based window. Slow start then
         climbs to half of the old window. (A window that is already 1 means another
         timeout of the same packet, which keeps the old ssthresh.)
+
+        Args: see CongestionControl.on_timeout().
         """
         before = self._snapshot()
         if self.total() > 1:
@@ -318,17 +398,23 @@ class Compound(CongestionControl):
         self._report(before, "timeout", seq=seq)
 
     def _snapshot(self) -> tuple:
-        """cwnd and dwnd can change in opposite directions, so each one counts."""
+        """
+        cwnd and dwnd can change in opposite directions, so each one counts.
+
+        Returns:
+            (the whole window, cwnd, dwnd).
+        """
         return self.total(), self.cwnd, self.dwnd
 
     def details(self) -> Dict[str, Any]:
-        """cwnd and dwnd separately, the RTT values and the queue estimate, for the log."""
-        def ms(seconds: Optional[float]) -> Optional[float]:
-            """Seconds -> milliseconds (None stays None)."""
-            return None if seconds is None else round(seconds * 1000, 3)
+        """
+        cwnd and dwnd separately, the RTT values and the queue estimate, for the log.
+
+        Returns: see CongestionControl.details().
+        """
         return {"cwnd": round(self.cwnd, 3), "dwnd": round(self.dwnd, 3),
                 "ssthresh": round(self.ssthresh, 3),
-                "rtt_ms": ms(self.rtt), "base_rtt_ms": ms(self.base_rtt),
+                "rtt_ms": _to_ms(self.rtt), "base_rtt_ms": _to_ms(self.base_rtt),
                 "diff": round(self.diff, 3)}
 
 

@@ -68,7 +68,13 @@ class _Segment:
 
 
 def _ignore(event: str, **fields: Any) -> None:
-    """Default for `log`: nobody wants the log."""
+    """
+    Default for `log`: do nothing, because nobody wants the log.
+
+    Args:
+        event:  the name of the event.
+        fields: what is known about it.
+    """
 
 
 class Sender:
@@ -124,6 +130,11 @@ class Sender:
         A segment is cut only when it is sent for the first time, so it always
         has the size the server allows at that moment.
 
+            while there is data left, and fewer segments in flight than the window:
+                cut the next max_msg_size bytes
+                remember them as segment next_seq, until they are acknowledged
+                next_seq += 1, and send the segment
+
         Args:
             now: the current time.
         Returns:
@@ -145,6 +156,10 @@ class Sender:
         If the server lowered the maximum size after this segment was cut, the
         segment is too big now. It keeps its number (later segments already have
         the next ones) and goes out in several parts, each small enough.
+
+            count this attempt, and start the timer if it is off
+            cut the segment into pieces of max_msg_size (almost always there is one)
+            make one packet of every piece: "part 1 of 3" only if there are several
 
         Args:
             seq:    the segment.
@@ -174,7 +189,12 @@ class Sender:
         return packets
 
     def _restart_timer(self, now: float) -> None:
-        """Give the oldest segment without an ACK a full timeout, starting now."""
+        """
+        Give the oldest segment without an ACK a full timeout, starting now.
+
+        Args:
+            now: the current time.
+        """
         self.timer_ends = now + self._timeout
 
     # --------------------------------------------------------------- ACKs ---
@@ -212,7 +232,14 @@ class Sender:
         return self._on_new_ack(ack, rtt, now)
 
     def _set_max_msg_size(self, size: Optional[int], ack: int) -> None:
-        """Follow the size that came with an ACK (None = this ACK has no size)."""
+        """
+        Follow the size that came with an ACK.
+
+        Args:
+            size: the largest payload the server accepts from now on (None = this
+                  ACK has no size, so nothing changes).
+            ack:  the number of that ACK, for the log.
+        """
         if size is not None and size != self.max_msg_size:
             self._log("MAX_MSG_SIZE", old=self.max_msg_size, new=size, ack=ack)
             self.max_msg_size = size
@@ -288,6 +315,11 @@ class Sender:
         """
         The timer ran out: send the oldest segment again.
 
+            the segment was sent too many times already: give up
+            everything in flight now belongs to this loss (a new recovery)
+            the congestion window goes back to 1
+            send the oldest segment again, with a full timeout
+
         Args:
             now: the current time.
         Returns:
@@ -306,6 +338,14 @@ class Sender:
         return self._retransmit("timeout", now)
 
     def _retransmit(self, reason: str, now: float) -> List[Packet]:
-        """Send the oldest segment again and give it a full timeout."""
+        """
+        Send the oldest segment again and give it a full timeout.
+
+        Args:
+            reason: why it is sent again, for the log.
+            now:    the current time.
+        Returns:
+            The packets to put on the network.
+        """
         self._restart_timer(now)
         return self._transmit(self.base, reason, now)
