@@ -13,31 +13,50 @@ class SteadyWindow(CongestionControl):
     """A congestion window that never changes, so a test sees only the sliding window."""
 
     def __init__(self, size=1000):
+        """
+        Args:
+            size: the window, in packets.
+        """
         super().__init__(size)
         self.size = size
         self.events = []              # what the sender reported, in order
         self.rtts = []
 
     def total(self):
+        """Always the same window."""
         return self.size
 
     def on_ack(self, ack, now, rtt, next_seq):
+        """Remember the ACK and the round trip time."""
         self.events.append(("ack", ack))
         self.rtts.append(rtt)
 
     def on_loss(self, seq, now):
+        """Remember the lost segment."""
         self.events.append(("loss", seq))
 
     def on_timeout(self, seq, now):
+        """Remember the segment whose timer ran out."""
         self.events.append(("timeout", seq))
 
 
 def make_sender(data=b"x" * 200, window=4, timeout=1.0, control=None, size=20, rwnd=64, log=None):
+    """
+    A sender for a test.
+
+    Args:
+        data, window, timeout, control, size, rwnd: see Sender. Without `control`, the
+            congestion window is so large that it never limits.
+        log: called on every event (None = nobody wants the log).
+    Returns:
+        The Sender.
+    """
     options = {} if log is None else {"log": log}
     return Sender(data, window, timeout, control or SteadyWindow(), size, rwnd, **options)
 
 
 def numbers(packets):
+    """The segment numbers of some packets."""
     return [packet.seq for packet in packets]
 
 
@@ -234,10 +253,10 @@ def test_a_retransmission_is_split_when_the_size_went_down():
     sender.new_packets(0.0)                          # M0 is lost
     sender.on_ack(-1, now=0.1, max_msg_size=8)
     parts = sender.on_timeout(now=1.0)
-    assert [(p.seq, p.attempt, p.part, p.parts) for p in parts] == [
+    assert [(part.seq, part.attempt, part.part, part.parts) for part in parts] == [
         (0, 2, 1, 3), (0, 2, 2, 3), (0, 2, 3, 3)]
-    assert all(len(p.payload) <= 8 for p in parts)
-    assert b"".join(p.payload for p in parts) == data[:20]
+    assert all(len(part.payload) <= 8 for part in parts)
+    assert b"".join(part.payload for part in parts) == data[:20]
 
 
 def test_the_log_shows_the_ack_before_the_size_it_brought():

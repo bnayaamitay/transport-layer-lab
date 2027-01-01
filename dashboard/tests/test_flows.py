@@ -11,6 +11,7 @@ from pcap_analyzer import analyze_pcap
 
 
 def flows_of(name):
+    """(flows, flow_packets) of a recording, from find_flows()."""
     return find_flows(analyze_pcap(capture_path(name)))
 
 
@@ -33,6 +34,7 @@ def scenario3():
 
 
 def endpoints(flow):
+    """(client port, server port) of a flow."""
     return (flow.client_port, flow.server_port)
 
 
@@ -76,10 +78,10 @@ def test_scenario3_refused_connect_is_one_flow(scenario3):
     refused = flows.iloc[4]
     assert endpoints(refused) == (59447, 5555)
     assert refused.packets == 10
-    pk = packets_of_flow(packets, 4)
-    assert pk["direction"].tolist() == [CLIENT_TO_SERVER, SERVER_TO_CLIENT] * 5
-    assert (pk["payload_len"] == 0).all()
-    assert pk.loc[pk["direction"] == SERVER_TO_CLIENT, "tcp_flags"].str.contains("RST").all()
+    refused_packets = packets_of_flow(packets, 4)
+    assert refused_packets["direction"].tolist() == [CLIENT_TO_SERVER, SERVER_TO_CLIENT] * 5
+    assert (refused_packets["payload_len"] == 0).all()
+    assert refused_packets.loc[refused_packets["direction"] == SERVER_TO_CLIENT, "tcp_flags"].str.contains("RST").all()
 
 
 def test_times_and_duration(scenario3):

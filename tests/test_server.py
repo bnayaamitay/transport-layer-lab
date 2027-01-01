@@ -21,34 +21,46 @@ class ManualClient:
     """Sends one message at a time and waits for one answer."""
 
     def __init__(self, server_address, conn=CONN):
+        """
+        Args:
+            server_address: where to send.
+            conn: the connection number.
+        """
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.settimeout(2)
         self.server = server_address
         self.conn = conn
 
     def send(self, msg_type, payload=b"", **fields):
+        """Send one message without waiting for an answer."""
         self.sock.sendto(encode(msg_type, self.conn, payload, **fields), self.server)
 
     def receive(self):
+        """Wait for one message from the server."""
         return decode(self.sock.recvfrom(65535)[0])
 
     def ask(self, msg_type, payload=b"", **fields):
+        """Send one message and return the answer."""
         self.send(msg_type, payload, **fields)
         return self.receive()
 
     def connect(self):
+        """The whole handshake. Returns the SYN/ACK."""
         answer = self.ask(SYN, attempt=1)
         self.send(ACK, ack=-1)
         return answer
 
     def data(self, seq, payload, attempt=1, **fields):
+        """Send one DATA message and return the ACK."""
         return self.ask(DATA, payload, seq=seq, attempt=attempt, **fields)
 
     def finish(self, data, segments, sha256=None):
+        """Send FIN for this data and return the FIN/ACK. `sha256` replaces the right value."""
         return self.ask(FIN, attempt=1, segments=segments, bytes=len(data),
                         sha256=sha256 or hashlib.sha256(data).hexdigest())
 
     def is_quiet(self, seconds=0.1):
+        """True if the server sends nothing for this many seconds."""
         self.sock.settimeout(seconds)
         try:
             self.sock.recvfrom(65535)
@@ -66,6 +78,7 @@ def start(tmp_path, monkeypatch):
     running = []
 
     def start_server(**settings):
+        """Start a server in a thread. Returns (its address, its log)."""
         events = []
         server = Server(("127.0.0.1", 0), Settings(**settings), tmp_path / "received",
                         lambda event, **fields: events.append((event, fields)))

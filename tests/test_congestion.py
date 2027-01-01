@@ -14,14 +14,28 @@ class Recorder:
     """Collects the window changes the algorithm reports."""
 
     def __init__(self):
+        """Starts with no changes."""
         self.changes = []
 
     def __call__(self, **change):
+        """Keep one change."""
         self.changes.append(change)
 
 
 def send_acks(control, count, start=0.0, step=0.01, rtt=0.05, first_ack=0):
-    """Feed `count` ACKs, one every `step` seconds, with about one window in flight."""
+    """
+    Feed ACKs to a controller, with about one window in flight.
+
+    Args:
+        control: the congestion control.
+        count: how many ACKs.
+        start: the time before the first one.
+        step: seconds between two ACKs.
+        rtt: the round trip time that every ACK measures.
+        first_ack: the number of the first one.
+    Returns:
+        The time of the last ACK.
+    """
     now = start
     for ack in range(first_ack, first_ack + count):
         now += step
@@ -92,7 +106,7 @@ def test_cubic_window_follows_the_target():
 def test_cubic_grows_fast_then_flat_near_wmax_then_fast_again():
     control = grown_to(Cubic, 20)
     control.on_loss(seq=19, now=0.0)
-    k = control.k
+    back_at_wmax = control.k
 
     def growth_between(start, end):
         """How much the window grows from `start` to `end`."""
@@ -101,10 +115,10 @@ def test_cubic_grows_fast_then_flat_near_wmax_then_fast_again():
         return control.cwnd - before
 
     leaving_the_loss = growth_between(0.0, 0.5)
-    growth_between(0.5, k - 0.25)
-    near_wmax = growth_between(k - 0.25, k + 0.25)
-    growth_between(k + 0.25, 2 * k - 0.5)
-    past_wmax = growth_between(2 * k - 0.5, 2 * k)
+    growth_between(0.5, back_at_wmax - 0.25)
+    near_wmax = growth_between(back_at_wmax - 0.25, back_at_wmax + 0.25)
+    growth_between(back_at_wmax + 0.25, 2 * back_at_wmax - 0.5)
+    past_wmax = growth_between(2 * back_at_wmax - 0.5, 2 * back_at_wmax)
     assert near_wmax < 0.2
     assert leaving_the_loss > 5 * near_wmax and past_wmax > 5 * near_wmax
 

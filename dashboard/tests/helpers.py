@@ -27,7 +27,14 @@ FOLDERS = [ROOT / "captures", ROOT.parent / "captures",
 
 
 def capture_path(name: str) -> Path:
-    """The path of a capture; skips the test if the file is not here."""
+    """
+    Find a capture by its file name. Skips the test if the file is not here.
+
+    Args:
+        name: e.g. "5_small_window.pcapng".
+    Returns:
+        Its path.
+    """
     for folder in FOLDERS:
         if (folder / name).exists():
             return folder / name
@@ -40,12 +47,32 @@ START = 1_000_000.0                      # epoch time of the first frame
 
 
 def frame(time, sender, msg_type, payload=b"", **fields):
-    """One captured message, for make_run()."""
+    """
+    One captured message, for make_run().
+
+    Args:
+        time: seconds after START.
+        sender: "client" or "server".
+        msg_type: e.g. "DATA".
+        payload: the data of a DATA message.
+        fields: the other header fields, e.g. seq=3.
+    Returns:
+        (time, sender, the bytes of the message).
+    """
     return time, sender, encode(msg_type, CONN, payload, **fields)
 
 
 def event(time, name, **fields):
-    """One line of a log, for make_run()."""
+    """
+    One line of a log, for make_run().
+
+    Args:
+        time: seconds after START.
+        name: the name of the event, e.g. "TIMEOUT".
+        fields: its other fields.
+    Returns:
+        The event, as read_log() returns it.
+    """
     return {"time": START + time, "event": name, "conn": CONN, **fields}
 
 
@@ -56,6 +83,8 @@ def make_run(frames, client_log=(), server_log=()):
     Args:
         frames: what frame() returns, in the order of the capture.
         client_log, server_log: what event() returns.
+    Returns:
+        The Run.
     """
     rows, udp_messages = [], {}
     for number, (time, sender, datagram) in enumerate(frames, start=1):
@@ -69,7 +98,7 @@ def make_run(frames, client_log=(), server_log=()):
 
 
 def _same(value):
-    """Default of the change_... arguments of real_run()."""
+    """Default of the change_... arguments of real_run(): returns the value without a change."""
     return value
 
 
@@ -81,6 +110,8 @@ def real_run(name, change_messages=_same, change_client_log=_same, change_server
         name: the scenario, e.g. "5_small_window".
         change_messages: gets {frame: Message} and returns it changed.
         change_client_log, change_server_log: get the list of events and return it changed.
+    Returns:
+        The Run.
     """
     path = capture_path(f"{name}.pcapng")
     analysis = analyze_pcap(path)

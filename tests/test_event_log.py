@@ -10,6 +10,7 @@ from event_log import EventLog, describe
 
 
 def read(path):
+    """The events of a log file."""
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
@@ -34,7 +35,7 @@ def test_hebrew_stays_readable_in_the_file(tmp_path):
 def test_two_threads_do_not_mix_their_lines(tmp_path):
     path = tmp_path / "client.jsonl"
     with EventLog("client", path, quiet=True) as log:
-        threads = [threading.Thread(target=lambda: [log("WIRE", seq=n) for n in range(300)])
+        threads = [threading.Thread(target=lambda: [log("WIRE", seq=seq) for seq in range(300)])
                    for _ in range(4)]
         for thread in threads:
             thread.start()

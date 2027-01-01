@@ -192,10 +192,10 @@ def test_events_that_have_no_frame_are_added_from_the_log():
 
 
 def test_the_clocks_of_the_log_and_the_capture_are_compared():
-    run = make_run(HANDSHAKE + [frame(0.05 + 0.001 * n, "client", "DATA", b"x", seq=n, attempt=1)
-                                for n in range(5)],
-                   client_log=[event(0.0495 + 0.001 * n, "WIRE", type="DATA", seq=n, attempt=1)
-                               for n in range(5)])
+    run = make_run(HANDSHAKE + [frame(0.05 + 0.001 * seq, "client", "DATA", b"x", seq=seq, attempt=1)
+                                for seq in range(5)],
+                   client_log=[event(0.0495 + 0.001 * seq, "WIRE", type="DATA", seq=seq, attempt=1)
+                               for seq in range(5)])
     assert transport.clock_difference_ms(run) == pytest.approx(0.5)
     assert transport.clock_difference_ms(make_run(HANDSHAKE)) is None
 

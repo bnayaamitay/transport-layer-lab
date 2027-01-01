@@ -20,6 +20,7 @@ cc:cubic
 
 
 def write(tmp_path, text, name="config.txt", encoding="utf-8"):
+    """Create an input file for a test, and return its path."""
     path = tmp_path / name
     path.write_text(text, encoding=encoding)
     return path
@@ -111,12 +112,14 @@ CLIENT = ("message", "text", "window_size", "cc")
 
 
 def parse_command_line(names, argv):
+    """Read these arguments as a program with these settings does."""
     parser = argparse.ArgumentParser()
     settings.add_arguments(parser, names)
     return parser.parse_args(argv)
 
 
 def no_questions(prompt):
+    """Instead of input(): the program must not ask the user anything."""
     raise AssertionError(f"asked the user: {prompt}")
 
 

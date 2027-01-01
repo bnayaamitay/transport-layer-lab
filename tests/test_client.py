@@ -26,9 +26,11 @@ class Events(list):
     """A log in memory."""
 
     def __call__(self, event, **fields):
+        """Keep one event, like EventLog but without a file."""
         self.append((event, fields))
 
     def of(self, event, **wanted):
+        """The fields of all the events with this name, and with these values."""
         return [fields for name, fields in self
                 if name == event and all(fields.get(key) == value for key, value in wanted.items())]
 
@@ -40,6 +42,7 @@ def start_server(tmp_path, monkeypatch):
     running = []
 
     def start(settings):
+        """Start a server in a thread. Returns (its address, its log)."""
         events = Events()
         server = Server(("127.0.0.1", 0), settings, tmp_path / "received", events)
         thread = threading.Thread(target=server.serve)
@@ -60,7 +63,16 @@ def quick(**changes):
 
 
 def run(start_server, tmp_path, data, settings):
-    """One whole transfer. Checks that the saved file is identical to the source."""
+    """
+    One whole transfer. Checks that the saved file is identical to the source.
+
+    Args:
+        start_server, tmp_path: the fixtures of the test.
+        data: the message.
+        settings: used by both sides.
+    Returns:
+        (the summary of the client, the log of the client, the log of the server).
+    """
     address, server_events = start_server(settings)
     events = Events()
     client = Client(address, settings, events)
@@ -150,6 +162,10 @@ class FakeServer:
     """A server that answers whatever the test tells it to."""
 
     def __init__(self, answer):
+        """
+        Args:
+            answer: gets a Message and returns the datagrams to send back.
+        """
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", 0))
         self.sock.settimeout(3)
@@ -158,6 +174,7 @@ class FakeServer:
         threading.Thread(target=self.serve, daemon=True).start()
 
     def serve(self):
+        """The thread: answer every message until the socket is closed."""
         try:
             while True:
                 datagram, address = self.sock.recvfrom(65535)
@@ -181,6 +198,7 @@ def polite(message):
 
 def test_a_server_that_was_restarted_in_the_middle():
     def answer(message):
+        """Does not know the connection any more when DATA arrives."""
         if message.type == DATA:
             return [encode(RST, message.conn, reason="unknown connection")]
         return polite(message)
@@ -194,6 +212,7 @@ def test_a_server_that_was_restarted_in_the_middle():
 ])
 def test_different_content_at_the_server_is_a_failure(ok, sha256):
     def answer(message):
+        """Polite until the end, and then reports other content."""
         if message.type == FIN:
             return [encode(FIN_ACK, message.conn, ok=ok, bytes=1, sha256=sha256)]
         return polite(message)
@@ -204,6 +223,7 @@ def test_different_content_at_the_server_is_a_failure(ok, sha256):
 
 def test_messages_that_do_not_belong_to_the_connection_are_ignored():
     def answer(message):
+        """Sends four strange datagrams before every right answer."""
         strange = [b"garbage", b"", encode(ACK, message.conn + 1, ack=0),
                    encode(FIN_ACK, message.conn, ok=True, bytes=0, sha256="") if message.type == DATA
                    else b"\n"]
@@ -228,12 +248,14 @@ def test_the_two_programs_with_one_input_file(tmp_path):
     def start(program):
         # The output goes to a file. A pipe that nobody reads fills up after some lines,
         # and then print() blocks and the program hangs.
+        """Start one of the programs in the folder of the test."""
         output = open(tmp_path / f"{program}.out", "wb")
         return subprocess.Popen(
             [sys.executable, "-X", "utf8", str(ROOT / program), "--config", "input_config.txt",
              "--port", port, "--log", f"{program}.jsonl"], cwd=tmp_path, stdout=output, stderr=output)
 
     def printed(program):
+        """What this program printed until now."""
         return (tmp_path / f"{program}.out").read_text(encoding="utf-8")
 
     server = start("server.py")
