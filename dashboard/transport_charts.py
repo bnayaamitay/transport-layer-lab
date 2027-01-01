@@ -39,7 +39,14 @@ MARGIN = {**BASE_LAYOUT["margin"], "t": 84}             # room for the title and
 
 
 def _layout(**changes) -> dict:
-    """The layout of all the charts of the dashboard, with changes for one chart."""
+    """
+    The layout of all the charts of the dashboard, with changes for one chart.
+
+    Args:
+        changes: layout settings that replace the common ones, e.g. height=420.
+    Returns:
+        Arguments for fig.update_layout().
+    """
     return {**BASE_LAYOUT, "legend": LEGEND, "margin": MARGIN, **changes}
 
 
@@ -77,7 +84,14 @@ LADDER_STYLES = {                   # name in the legend -> (colour, marker at t
 
 
 def _ladder_kind(row) -> str:
-    """The key of LADDER_STYLES that fits a row of the timeline."""
+    """
+    What kind of arrow a row of the timeline gets.
+
+    Args:
+        row: the row.
+    Returns:
+        A key of LADDER_STYLES.
+    """
     if row.type == "DROPPED":
         return "dropped"
     if row.type in ("TIMEOUT", "LOSS"):
@@ -90,7 +104,15 @@ def _ladder_kind(row) -> str:
 
 
 def _ladder_label(row) -> str:
-    """What is written on the arrow of a row: "M1, attempt 2", "ACK 0", "SYN"."""
+    """
+    What is written on the arrow of a row.
+
+    Args:
+        row: a row of the timeline.
+    Returns:
+        For example "M1, attempt 2", "ACK 0" or "SYN". For a timeout or a loss, its text
+        from the log in bold.
+    """
     if row.type in ("TIMEOUT", "LOSS"):
         return f"<b>{row.marks}</b>"
     label = row.details if row.type == "DROPPED" else row.type          # the type of the message
@@ -107,6 +129,111 @@ def _ladder_label(row) -> str:
     return label
 
 
+def _number_moments(rows: list) -> tuple[dict[tuple[int, str], int], int]:
+    """
+    Give every moment of the ladder a line of its own, in the order of time.
+
+    Args:
+        rows: the rows of the timeline.
+    Returns:
+        ((row number, "leaves" or "arrives") -> line number, how many lines there are).
+        A row that happens in one moment has no "arrives".
+    """
+    moments = []                                        # (time, row number, what happens)
+    for number, row in enumerate(rows):
+        moments.append((row.sent, number, "leaves"))
+        if row.time != row.sent:
+            moments.append((row.time, number, "arrives"))
+    line_of = {(number, what): line for line, (_, number, what) in enumerate(sorted(moments))}
+    return line_of, len(moments)
+
+
+def _arrow_sides(row) -> tuple[int, int, float]:
+    """
+    Where the arrow of a row starts and ends. The client is at 0 and the server at 1.
+
+    Args:
+        row: a row of the timeline.
+    Returns:
+        (start, direction, end). The direction is 1 to the right and -1 to the left. A
+        dropped message stops in the middle, and a timeout has no arrow at all.
+    """
+    start, direction = (0, 1) if row.sender == "client" else (1, -1)
+    length = {"dropped": 0.5, "timeout or loss noticed": 0}.get(_ladder_kind(row), 1)
+    return start, direction, start + direction * length
+
+
+def _ladder_notes(row, leaves: int, arrives: int) -> list[tuple[float, int, str, str]]:
+    """
+    Everything that is written about a row: its name on the arrow, and the times at the sides.
+
+    Args:
+        row: a row of the timeline.
+        leaves, arrives: the lines where its arrow starts and ends.
+    Returns:
+        (x, line, text, position of the text next to this point) for every text.
+    """
+    start, direction, _ = _arrow_sides(row)
+    notes = [(start + direction * 0.012, leaves, _ladder_label(row),
+              "top right" if direction == 1 else "top left")]
+    if row.sender == "client":
+        notes.append((-0.012, leaves, f"{row.sent:.3f} s", "middle left"))
+    if row.source == "capture":
+        mark = f" · <b>{row.marks}</b>" if row.marks and row.marks != "sent again" else ""
+        notes.append((1.012, arrives, f"{row.time:.3f} s · frame {row.frame}{mark}", "middle right"))
+    elif row.sender == "server":
+        notes.append((1.012, leaves, f"{row.time:.3f} s · only in the log", "middle right"))
+    return notes
+
+
+def _draw_arrows(fig: go.Figure, rows: list, line_of: dict[tuple[int, str], int]) -> None:
+    """
+    Draw the arrows, one colour for every kind of row, and the texts next to them.
+
+    Args:
+        fig: the chart.
+        rows: the rows of the timeline.
+        line_of: from _number_moments().
+    """
+    arrows = {kind: dict(x=[], y=[], size=[]) for kind in LADDER_STYLES}
+    notes = []
+    for number, row in enumerate(rows):
+        leaves = line_of[number, "leaves"]
+        arrives = line_of.get((number, "arrives"), leaves)
+        start, _, end = _arrow_sides(row)
+        arrow = arrows[_ladder_kind(row)]
+        arrow["x"] += [start, end, None]                # None separates this arrow from the next one
+        arrow["y"] += [leaves, arrives, None]
+        arrow["size"] += [0, 11, 0]                     # only the end of the line has a marker
+        notes += _ladder_notes(row, leaves, arrives)
+
+    for kind, (color, marker) in LADDER_STYLES.items():
+        arrow = arrows[kind]
+        if arrow["x"]:
+            fig.add_scatter(x=arrow["x"], y=arrow["y"], name=kind, mode="lines+markers",
+                            line=dict(color=color, width=2),
+                            marker=dict(color=color, size=arrow["size"], opacity=1, **marker),
+                            hoverinfo="skip")
+    fig.add_scatter(x=[note[0] for note in notes], y=[note[1] for note in notes],
+                    text=[note[2] for note in notes], textposition=[note[3] for note in notes],
+                    mode="text", showlegend=False, hoverinfo="skip", cliponaxis=False,
+                    textfont=dict(size=12, color=COLOR_INK))
+
+
+def _draw_sides(fig: go.Figure, line_count: int) -> None:
+    """
+    Draw the two vertical lines of the ladder, with "client" and "server" above them.
+
+    Args:
+        fig: the chart.
+        line_count: how many lines the ladder has.
+    """
+    for position, name in ((0, "client"), (1, "server")):
+        fig.add_shape(type="line", x0=position, x1=position, y0=-0.8, y1=line_count - 0.4,
+                      layer="below", line=dict(color=COLOR_QUIET, width=1.5))
+        fig.add_annotation(x=position, y=-0.9, text=f"<b>{name}</b>", showarrow=False, yanchor="bottom")
+
+
 def ladder(table: pd.DataFrame) -> go.Figure:
     """
     A ladder diagram: the client on the left, the server on the right, time goes down.
@@ -120,62 +247,21 @@ def ladder(table: pd.DataFrame) -> go.Figure:
     Returns:
         The chart. A DATA message is a slope: it leaves the client, waits in the emulated
         network, and is captured when it arrives.
+
+    Pseudocode:
+        number the moments: every message that leaves or arrives gets a line
+        for every row: an arrow from the line where it leaves to the line where it
+                       arrives, its name on the arrow, and the times at the sides
+        draw the client and the server as two vertical lines
     """
     rows = list(table.itertuples())
-    moments = []                                        # (time, row number, what happens)
-    for number, row in enumerate(rows):
-        moments.append((row.sent, number, "leaves"))
-        if row.time != row.sent:
-            moments.append((row.time, number, "arrives"))
-    line_of = {(number, what): line for line, (_, number, what) in enumerate(sorted(moments))}
-
-    lines = {kind: dict(x=[], y=[], size=[]) for kind in LADDER_STYLES}
-    notes = dict(x=[], y=[], text=[], place=[])         # everything that is written
-
-    def write(x: float, y: float, text: str, place: str) -> None:
-        """Write a text next to a point."""
-        for key, value in zip(notes, (x, y, text, place)):
-            notes[key].append(value)
-
-    for number, row in enumerate(rows):
-        leaves = line_of[number, "leaves"]
-        arrives = line_of.get((number, "arrives"), leaves)
-        start, side = (0, 1) if row.sender == "client" else (1, -1)       # side: where the arrow goes
-        end = start + side
-        kind = _ladder_kind(row)
-        if kind == "dropped":
-            end = start + side * 0.5
-        elif kind == "timeout or loss noticed":
-            end = start
-        lines[kind]["x"] += [start, end, None]
-        lines[kind]["y"] += [leaves, arrives, None]
-        lines[kind]["size"] += [0, 11, 0]
-        write(start + side * 0.012, leaves, _ladder_label(row), "top right" if side == 1 else "top left")
-        if row.sender == "client":
-            write(-0.012, leaves, f"{row.sent:.3f} s", "middle left")
-        if row.source == "capture":
-            marks = "".join(f" · <b>{mark}</b>" for mark in [row.marks] if mark and mark != "sent again")
-            write(1.012, arrives, f"{row.time:.3f} s · frame {row.frame}{marks}", "middle right")
-        elif row.sender == "server":
-            write(1.012, leaves, f"{row.time:.3f} s · only in the log", "middle right")
-
+    line_of, line_count = _number_moments(rows)
     fig = go.Figure()
-    for kind, (color, marker) in LADDER_STYLES.items():
-        if lines[kind]["x"]:
-            fig.add_scatter(x=lines[kind]["x"], y=lines[kind]["y"], name=kind, mode="lines+markers",
-                            line=dict(color=color, width=2),
-                            marker=dict(color=color, size=lines[kind]["size"], opacity=1, **marker),
-                            hoverinfo="skip")
-    fig.add_scatter(x=notes["x"], y=notes["y"], text=notes["text"], textposition=notes["place"],
-                    mode="text", showlegend=False, hoverinfo="skip", cliponaxis=False,
-                    textfont=dict(size=12, color=COLOR_INK))
-    for x, name in ((0, "client"), (1, "server")):
-        fig.add_shape(type="line", x0=x, x1=x, y0=-0.8, y1=len(moments) - 0.4, layer="below",
-                      line=dict(color=COLOR_QUIET, width=1.5))
-        fig.add_annotation(x=x, y=-0.9, text=f"<b>{name}</b>", showarrow=False, yanchor="bottom")
+    _draw_arrows(fig, rows, line_of)
+    _draw_sides(fig, line_count)
     fig.update_xaxes(visible=False, range=[-0.14, 1.72], fixedrange=True)
-    fig.update_yaxes(visible=False, range=[len(moments) - 0.2, -2.2], fixedrange=True)
-    height = LINE_HEIGHT * (len(moments) + 2) + LADDER_AT + 16
+    fig.update_yaxes(visible=False, range=[line_count - 0.2, -2.2], fixedrange=True)
+    height = LINE_HEIGHT * (line_count + 2) + LADDER_AT + 16
     fig.update_layout(title=dict(text="Message by message (time goes down, not to scale)",
                                  y=1 - TITLE_AT / height, yanchor="middle"),
                       **_layout(height=height, margin={**MARGIN, "t": LADDER_AT},
@@ -189,7 +275,14 @@ def ladder(table: pd.DataFrame) -> go.Figure:
 # ---------------------------------------------------------------------------
 
 def _time_axis(*runs: Run) -> dict:
-    """The same time axis for every chart of a run, so that they can be read from top to bottom."""
+    """
+    The same time axis for every chart of a run, so that they can be read from top to bottom.
+
+    Args:
+        runs: the connections in the chart. The longest one decides where the axis ends.
+    Returns:
+        The settings of the x axis.
+    """
     end = max(0.001, *(float(run.messages["time"].max()) for run in runs))
     return dict(title="Seconds", range=[-0.01 * end, 1.02 * end])
 
@@ -236,6 +329,29 @@ def segments_over_time(run: Run) -> go.Figure:
     return fig
 
 
+def _mark_cuts(fig: go.Figure, changes: pd.DataFrame, legend: bool, **place) -> None:
+    """
+    Mark the losses and the timeouts that cut the window, each with its own shape.
+
+    Args:
+        fig: the chart.
+        changes: from transport.window_changes().
+        legend: False if the markers are already in the legend (second panel).
+        place: row / col in a figure with panels.
+    """
+    for cause, label, symbol in (("loss", "loss (3 duplicate ACKs)", "triangle-down"),
+                                 ("timeout", "timeout", "hourglass")):
+        cuts = changes[changes["cause"] == cause]
+        if cuts.empty:
+            continue
+        fig.add_scatter(x=cuts["time"], y=cuts["old"], name=label, mode="markers", legendgroup=label,
+                        showlegend=legend, customdata=cuts[["seq", "new"]],
+                        marker=dict(color=COLOR_LOST, symbol=symbol, size=10,
+                                    line=dict(color="white", width=1)),
+                        hovertemplate=(f"{label} of M%{{customdata[0]:.0f}}<br>"
+                                       "%{y:.1f} → %{customdata[1]:.1f}<extra></extra>"), **place)
+
+
 def _add_window(fig: go.Figure, run: Run, name: str, color: str, legend: bool = True, **place) -> None:
     """
     Draw the congestion window of one run as steps, with the events that cut it.
@@ -246,6 +362,12 @@ def _add_window(fig: go.Figure, run: Run, name: str, color: str, legend: bool = 
         name, color: of the line.
         legend: False if the markers are already in the legend (second panel).
         place: row / col in a figure with panels.
+
+    Pseudocode:
+        hold the last value of the window until the FIN
+        Compound TCP: fill the area below cwnd, so that dwnd is what is above it
+        draw the whole window as steps
+        mark the losses and the timeouts
     """
     changes = transport.window_changes(run)
     fin = run.messages.loc[run.messages["type"] == FIN, "time"]
@@ -264,21 +386,18 @@ def _add_window(fig: go.Figure, run: Run, name: str, color: str, legend: bool = 
                     customdata=list(zip(closing["cause"], details)),
                     hovertemplate="window %{y:.1f} (%{customdata[0]})<br>%{customdata[1]}<extra></extra>",
                     **place)
-    for cause, label, symbol in (("loss", "loss (3 duplicate ACKs)", "triangle-down"),
-                                 ("timeout", "timeout", "hourglass")):
-        cuts = changes[changes["cause"] == cause]
-        if cuts.empty:
-            continue
-        fig.add_scatter(x=cuts["time"], y=cuts["old"], name=label, mode="markers", legendgroup=label,
-                        showlegend=legend, customdata=cuts[["seq", "new"]],
-                        marker=dict(color=COLOR_LOST, symbol=symbol, size=10,
-                                    line=dict(color="white", width=1)),
-                        hovertemplate=(f"{label} of M%{{customdata[0]:.0f}}<br>"
-                                       "%{y:.1f} → %{customdata[1]:.1f}<extra></extra>"), **place)
+    _mark_cuts(fig, changes, legend, **place)
 
 
 def _window_limit(run: Run) -> int:
-    """The window can never be larger: the smaller of window_size (client) and rwnd (server)."""
+    """
+    The largest window that is possible in a run.
+
+    Args:
+        run: a connection with a client log.
+    Returns:
+        The smaller of window_size (client) and rwnd (server), in packets.
+    """
     return min(transport.events(run, "START")[0]["window_size"],
                transport.events(run, "CONNECTED")[0]["rwnd"])
 
@@ -341,7 +460,14 @@ def round_trip_times(run: Run) -> go.Figure | None:
 # ---------------------------------------------------------------------------
 
 def _colors(runs: dict[str, Run]) -> dict[str, str]:
-    """A colour for every run: the one of its algorithm, or by order if the algorithm is the same."""
+    """
+    Choose a colour for every run.
+
+    Args:
+        runs: name -> connection.
+    Returns:
+        name -> colour: the one of its algorithm, or by order if both runs used the same algorithm.
+    """
     colors = [ALGORITHM_COLORS[transport.algorithm(run)] for run in runs.values()]
     if len(set(colors)) < len(colors):
         colors = [ALGORITHM_COLORS["CUBIC"], ALGORITHM_COLORS["Compound TCP"]]

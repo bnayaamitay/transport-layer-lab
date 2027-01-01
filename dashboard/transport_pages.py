@@ -11,7 +11,6 @@ The calculations are in transport.py and checks.py. This file only shows them.
 from __future__ import annotations
 
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -38,7 +37,15 @@ DEFAULT_PAIR = ("3_cubic", "4_compound")
 
 
 def _number(value: float | None, pattern: str = "{:,}") -> str:
-    """A number as text; a number that is not known (there is no log) is a dash."""
+    """
+    A number as text.
+
+    Args:
+        value: the number, or None if it is not known (there is no log).
+        pattern: how to write it, e.g. "{:.3f} s".
+    Returns:
+        The text, or a dash for None.
+    """
     return "—" if value is None else pattern.format(value)
 
 
@@ -47,7 +54,14 @@ def _number(value: float | None, pattern: str = "{:,}") -> str:
 # ---------------------------------------------------------------------------
 
 def _choose_run(runs: list[Run]) -> Run:
-    """The run to show. There is a question only if the capture has more than one."""
+    """
+    The run to show. There is a question only if the capture has more than one.
+
+    Args:
+        runs: the connections of the capture.
+    Returns:
+        The chosen one.
+    """
     if len(runs) == 1:
         return runs[0]
     return st.selectbox("Connection", runs, key="connection",
@@ -55,7 +69,14 @@ def _choose_run(runs: list[Run]) -> Run:
 
 
 def _describe_conditions(run: Run) -> str:
-    """The settings of a run in one line, from its log."""
+    """
+    The settings of a run in one line, from its log.
+
+    Args:
+        run: a connection with a client log.
+    Returns:
+        Markdown text. The parts are separated by " · ", and the first one is the algorithm.
+    """
     values = transport.conditions(run)
     return (f"**{transport.algorithm(run)}** · {values['bytes']:,} bytes in messages of up to "
             f"{values['maximum_msg_size']} · window_size {values['window_size']} · timeout "
@@ -64,7 +85,12 @@ def _describe_conditions(run: Run) -> str:
 
 
 def _show_numbers(run: Run) -> None:
-    """The results of the run. The log and the capture are two sources, and both are shown."""
+    """
+    The results of the run. The log and the capture are two sources, and both are shown.
+
+    Args:
+        run: the connection. Without a log, the numbers of the capture take the first place.
+    """
     numbers = transport.summary(run)
     from_log = numbers["seconds"] is not None
     seconds, kbps, again = ((numbers["seconds"], numbers["throughput_kbps"], numbers["retransmissions"])
@@ -90,7 +116,12 @@ def _show_numbers(run: Run) -> None:
 
 
 def _evidence_table(evidence: list[dict]) -> None:
-    """The frames and the log events behind the answer of a check."""
+    """
+    The frames and the log events behind the answer of a check.
+
+    Args:
+        evidence: the evidence rows of one check.
+    """
     table = pd.DataFrame(evidence).astype({"frame": "Int64"})
     st.dataframe(table, hide_index=True, width="stretch", height=min(320, 38 + 35 * len(table)),
                  column_config={"time": SECONDS, "what": st.column_config.TextColumn(width="large"),
@@ -141,7 +172,13 @@ def _events_in(table: pd.DataFrame) -> list[tuple[int, str]]:
 
 
 def _show_ladder(table: pd.DataFrame) -> None:
-    """The ladder of the run, or of a piece of it when the run is long."""
+    """
+    The ladder of the run, or of a piece of it when the run is long.
+
+    Args:
+        table: from transport.timeline. Above LADDER_ROWS rows, the user chooses an event and
+            the ladder starts a little before it.
+    """
     st.markdown("#### The message process")
     start = 0
     if len(table) > LADDER_ROWS:
@@ -156,14 +193,25 @@ def _show_ladder(table: pd.DataFrame) -> None:
 
 
 def _show_charts(run: Run) -> None:
-    """The run over time. Without a log only the segments can be drawn."""
+    """
+    The run over time.
+
+    Args:
+        run: the connection. Without a log only the segments can be drawn.
+    """
     for chart in (charts.segments_over_time(run), charts.window_over_time(run), charts.round_trip_times(run)):
         if chart is not None:
             st.plotly_chart(chart, width="stretch")
 
 
 def _show_message_table(run: Run, table: pd.DataFrame) -> None:
-    """All the messages, with filters. Rows that come from a log have no frame number."""
+    """
+    All the messages, with filters by type and by marks.
+
+    Args:
+        run: the connection.
+        table: from transport.timeline. Rows that come from a log have no frame number.
+    """
     st.markdown("#### All the messages")
     types_column, marked_column = st.columns([4, 1.4], vertical_alignment="bottom")
     types = types_column.multiselect("Type", list(table["type"].unique()), key="message_types")
@@ -247,9 +295,15 @@ def _choose_two_runs() -> dict[str, Run] | None:
 
 
 def _show_conditions(first: Run, second: Run) -> None:
-    """Are the two runs comparable? The same settings, and the same losses in the network."""
-    one, two = transport.conditions(first), transport.conditions(second)
-    different = [f"{name} ({one[name]} / {two[name]})" for name in one if one[name] != two[name]]
+    """
+    Are the two runs comparable? The same settings, and the same losses in the network.
+
+    Args:
+        first, second: the two runs.
+    """
+    of_first, of_second = transport.conditions(first), transport.conditions(second)
+    different = [f"{name} ({of_first[name]} / {of_second[name]})" for name in of_first
+                 if of_first[name] != of_second[name]]
     if different:
         st.markdown(f":orange-badge[:material/warning: DIFFERENT CONDITIONS] {', '.join(different)}. "
                     "The difference in the results does not come only from the algorithm.")
