@@ -45,7 +45,12 @@ Log = Callable[..., None]
 # The socket
 # ======================================================================
 def open_socket() -> socket.socket:
-    """Create a UDP socket with large buffers."""
+    """
+    Create a UDP socket with large buffers.
+
+    Returns:
+        The socket. It is not bound to a port yet.
+    """
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, SOCKET_BUFFER)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SOCKET_BUFFER)
@@ -55,6 +60,10 @@ def open_socket() -> socket.socket:
 def receive(sock: socket.socket, timeout: float) -> Optional[Tuple[bytes, Address]]:
     """
     Wait for one datagram.
+
+        until the timeout:
+            wait for a short time (at most CTRL_C_CHECK), so Ctrl+C is noticed
+            a datagram arrived: return it
 
     Args:
         sock:    a UDP socket.
@@ -242,7 +251,14 @@ class EmulatedLink:
                 pass                                # see receive()
 
     def _record(self, event: str, packet: Packet, **more: Any) -> None:
-        """Write what happened to a DATA message in the log."""
+        """
+        Write what happened to a DATA message in the log.
+
+        Args:
+            event:  DROPPED or WIRE.
+            packet: the message.
+            more:   what else is known, e.g. the cause of the loss.
+        """
         self._log(event, type=DATA, conn=self._conn, **_header(packet), **more)
 
     def close(self) -> None:
@@ -252,7 +268,14 @@ class EmulatedLink:
 
 
 def _header(packet: Packet) -> Dict[str, int]:
-    """The header fields that tell one DATA message from another."""
+    """
+    The header fields that tell one DATA message from another.
+
+    Args:
+        packet: the message.
+    Returns:
+        seq and attempt, and also part and parts if the segment was split.
+    """
     header = {"seq": packet.seq, "attempt": packet.attempt}
     if packet.part is not None:
         header.update(part=packet.part, parts=packet.parts)

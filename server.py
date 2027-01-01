@@ -93,7 +93,12 @@ class Server:
         self._stopped = True
 
     def _time_to_next_timer(self) -> float:
-        """How long the loop may wait: until the next SYN/ACK has to be sent again."""
+        """
+        How long the loop may wait: until the next SYN/ACK has to be sent again.
+
+        Returns:
+            Seconds, from 0 to LONGEST_WAIT.
+        """
         now = time.monotonic()
         waits = [session.syn_ack_at + self._settings.timeout - now
                  for session in self._sessions.values() if not session.connected]
@@ -103,6 +108,12 @@ class Server:
         """
         Send SYN/ACK again where the ACK did not come in time, and forget
         connections that are not active any more.
+
+            for every connection:
+                the handshake is not complete, and its timer ran out:
+                    SYN/ACK was sent too many times: forget the connection
+                    otherwise: send it again
+                otherwise, nothing was heard for FORGET_AFTER seconds: forget the connection
         """
         now = time.monotonic()
         for key, session in list(self._sessions.items()):
@@ -137,7 +148,7 @@ class Server:
         try:
             message = decode(datagram)
         except BadMessage as error:
-            self._log("IGNORED", client=_text(address), reason=str(error))
+            self._log("IGNORED", client=_address_text(address), reason=str(error))
             return
         if message.type == SYN:
             self._on_syn(message, address)
@@ -150,7 +161,7 @@ class Server:
         session.last_heard = time.monotonic()
         if message.type == ACK:
             self._log("RECEIVED", type=ACK, conn=session.conn, ack=message["ack"])
-            self._connected(session, by=ACK)
+            self._connected(session, completed_by=ACK)
         elif message.type == DATA:
             self._on_data(session, message)
         elif message.type == FIN:
@@ -168,7 +179,7 @@ class Server:
             message: the SYN.
             address: the client.
         """
-        self._log("RECEIVED", type=SYN, conn=message.conn, client=_text(address),
+        self._log("RECEIVED", type=SYN, conn=message.conn, client=_address_text(address),
                   attempt=message.get("attempt") or 1)
         key = (address, message.conn)
         now = time.monotonic()
@@ -178,25 +189,31 @@ class Server:
         self._send_syn_ack(self._sessions[key])
 
     def _send_syn_ack(self, session: Session) -> None:
-        """Send SYN/ACK with the size and the window we accept, and restart its timer."""
+        """
+        Send SYN/ACK with the size and the window we accept, and restart its timer.
+
+        Args:
+            session: the connection.
+        """
         session.syn_acks += 1
         session.syn_ack_at = time.monotonic()
         self._link.send(session.address, SYN_ACK, session.conn, attempt=session.syn_acks,
                         max_msg_size=session.receiver.max_msg_size, rwnd=RECEIVE_WINDOW)
 
-    def _connected(self, session: Session, by: str) -> None:
+    def _connected(self, session: Session, completed_by: str) -> None:
         """
         The handshake is complete.
 
         Args:
-            session: the connection.
-            by:      the message that completed it. Usually ACK. If that ACK was
-                     lost, the first DATA (or FIN) does the same job: the client
-                     sends it only after it got our SYN/ACK.
+            session:      the connection.
+            completed_by: the message that completed it. Usually ACK. If that ACK was
+                          lost, the first DATA (or FIN) does the same job: the client
+                          sends it only after it got our SYN/ACK.
         """
         if not session.connected:
             session.connected = True
-            self._log("CONNECTED", conn=session.conn, client=_text(session.address), by=by)
+            self._log("CONNECTED", conn=session.conn, client=_address_text(session.address),
+                      by=completed_by)
 
     # ------------------------------------------------------------------ DATA --
     def _on_data(self, session: Session, message: Message) -> None:
@@ -204,11 +221,15 @@ class Server:
         Keep a DATA message and acknowledge it immediately, whatever its status:
         for a duplicate too, because the ACK of the first copy may have been lost.
 
+            DATA also proves that the client got our SYN/ACK
+            give the message to the receiver, which works out the ACK number
+            send the ACK (with the message size, if the size is dynamic)
+
         Args:
             session: the connection.
             message: the DATA message.
         """
-        self._connected(session, by=DATA)
+        self._connected(session, completed_by=DATA)
         receiver = session.receiver
         old_size = receiver.max_msg_size
         status = receiver.on_data(message["seq"], message.payload, message["attempt"],
@@ -228,14 +249,18 @@ class Server:
         The client sent everything: compare what we have with what it sent.
 
         The number of segments alone proves nothing about the content, so the
-        SHA-256 of all the bytes is compared too. A FIN that comes again gets
-        the same answer again.
+        SHA-256 of all the bytes is compared too.
+
+            this FIN came before: send the same answer again
+            compare the number of segments, the number of bytes and the SHA-256
+            all three are equal: save the message
+            answer FIN/ACK with the result
 
         Args:
             session: the connection.
             message: the FIN, with the number of segments and bytes and the SHA-256.
         """
-        self._connected(session, by=FIN)
+        self._connected(session, completed_by=FIN)
         self._log("RECEIVED", type=FIN, conn=session.conn, **message.fields)
         if session.result is not None:
             self._link.send(session.address, FIN_ACK, session.conn, **session.result)
@@ -270,13 +295,27 @@ class Server:
         return path.as_posix()
 
 
-def _text(address: Address) -> str:
-    """("127.0.0.1", 5560) -> "127.0.0.1:5560"."""
+def _address_text(address: Address) -> str:
+    """
+    Write an address as text.
+
+    Args:
+        address: (IP address, port).
+    Returns:
+        For example "127.0.0.1:5560".
+    """
     return f"{address[0]}:{address[1]}"
 
 
 def _preview(data: bytes) -> str:
-    """The beginning of the message, if it is text."""
+    """
+    The beginning of a message, for the log.
+
+    Args:
+        data: the message.
+    Returns:
+        Up to PREVIEW characters on one line, or "(not text)".
+    """
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -288,8 +327,14 @@ def _preview(data: bytes) -> str:
 # ======================================================================
 # Command line
 # ======================================================================
-def main() -> None:
-    """Read the settings and serve until Ctrl+C."""
+def _read_command_line() -> argparse.Namespace:
+    """
+    Define the options of the program and read them.
+
+    Returns:
+        host, port, output, log, quiet and config, and one value per setting of the
+        server (None = it was not given).
+    """
     parser = argparse.ArgumentParser(description="Receives messages over the reliable UDP protocol.")
     parser.add_argument("--host", default=DEFAULT_HOST, help="address to listen on [%(default)s]")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="UDP port [%(default)s]")
@@ -299,7 +344,12 @@ def main() -> None:
                         metavar="FILE", help="log file [logs/server_<time>.jsonl]")
     parser.add_argument("--quiet", action="store_true", help="print only the beginning and the end")
     add_arguments(parser, SERVER_SETTINGS)
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def main() -> None:
+    """Read the settings and serve until Ctrl+C."""
+    args = _read_command_line()
     try:
         settings = collect(args, SERVER_SETTINGS)
     except BadSetting as error:
@@ -310,7 +360,7 @@ def main() -> None:
             server = Server((args.host, args.port), settings, Path(args.output), log)
         except (OSError, OverflowError) as error:
             sys.exit(f"[server] cannot listen on {args.host}:{args.port}: {error}")
-        log("START", listening_on=_text(server.address),
+        log("START", listening_on=_address_text(server.address),
             maximum_msg_size=settings.maximum_msg_size,
             dynamic_message_size=settings.dynamic_message_size, timeout=settings.timeout,
             drop=drop_to_text(settings.drop), log=args.log)

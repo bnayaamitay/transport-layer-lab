@@ -88,7 +88,12 @@ class Client:
         return summary
 
     def _log_start(self, data: bytes) -> None:
-        """Write the conditions of this run in the log. Args: data: the message."""
+        """
+        Write the conditions of this run in the log, and warn about a timeout that is too short.
+
+        Args:
+            data: the message.
+        """
         settings = self._settings
         self._log("START", server=f"{self._server[0]}:{self._server[1]}", bytes=len(data),
                   window_size=settings.window_size, timeout=settings.timeout, cc=settings.cc,
@@ -114,6 +119,11 @@ class Client:
         """
         Send a message, and send it again on every timeout, until it is answered.
 
+            for attempt = 1, 2, 3, ...
+                send the message
+                until the timeout: the right answer arrived? return it
+                too many attempts: give up
+
         Args:
             msg_type:    SYN or FIN.
             answer_type: SYN_ACK or FIN_ACK.
@@ -138,6 +148,10 @@ class Client:
     def _receive(self, deadline: float) -> Optional[Message]:
         """
         Wait for a message of this connection.
+
+            not a legal message, or of another connection: ignore it, keep waiting
+            RST: the server does not know us, so there is nothing to wait for
+            anything else: return it
 
         Args:
             deadline: until when to wait (time.monotonic()).
@@ -165,6 +179,11 @@ class Client:
     def _transfer(self, data: bytes) -> Dict[str, Any]:
         """
         Send all the data and wait until the last segment is acknowledged.
+
+            the congestion control starts, with the smaller of window_size and rwnd as its limit
+            the sender decides what to send, and the emulated network delivers it
+            run the main loop (_send_until_done)
+            count the results
 
         Args:
             data: the message.
@@ -207,7 +226,12 @@ class Client:
             network: sends it.
         """
         def transmit(packets: List[Packet]) -> None:
-            """Put packets on the network."""
+            """
+            Put packets on the network.
+
+            Args:
+                packets: what the sender decided to send now.
+            """
             for packet in packets:
                 network.send(packet)
 
@@ -243,8 +267,14 @@ class Client:
 # ======================================================================
 # Command line
 # ======================================================================
-def main() -> None:
-    """Read the settings and send one message."""
+def _read_command_line() -> argparse.Namespace:
+    """
+    Define the options of the program and read them.
+
+    Returns:
+        host, port, log, quiet and config, and one value per setting of the client
+        (None = it was not given).
+    """
     parser = argparse.ArgumentParser(description="Sends a message over the reliable UDP protocol.")
     parser.add_argument("--host", default=DEFAULT_HOST, help="address of the server [%(default)s]")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="its UDP port [%(default)s]")
@@ -252,7 +282,17 @@ def main() -> None:
                         metavar="FILE", help="log file [logs/client_<time>.jsonl]")
     parser.add_argument("--quiet", action="store_true", help="print only the beginning and the end")
     add_arguments(parser, CLIENT_SETTINGS)
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def main() -> None:
+    """
+    Read the settings and send one message.
+
+    The program ends with code 0 if the server has exactly the same bytes, and with 1
+    if it does not, or if the transfer failed.
+    """
+    args = _read_command_line()
     try:
         settings = collect(args, CLIENT_SETTINGS)
         data = load_message(settings, args.config)

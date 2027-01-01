@@ -71,11 +71,27 @@ class Message:
     payload: bytes = b""
 
     def __getitem__(self, name: str) -> Any:
-        """message["seq"]: a field that must be there."""
+        """
+        Read a header field that must be there.
+
+        Args:
+            name: the field, e.g. message["seq"].
+        Returns:
+            Its value.
+        Raises:
+            KeyError: if the message does not have it.
+        """
         return self.fields[name]
 
     def get(self, name: str) -> Any:
-        """A field that may be missing (None if it is)."""
+        """
+        Read a header field that may be missing.
+
+        Args:
+            name: the field, e.g. message.get("part").
+        Returns:
+            Its value, or None if the message does not have it.
+        """
         return self.fields.get(name)
 
 
@@ -104,6 +120,11 @@ def decode(datagram: bytes) -> Message:
     The check matters because anyone can send anything to a UDP port. Without
     it a missing field or a text where a number is expected would crash the
     program in the middle of a transfer.
+
+        split the datagram at the first "\\n": the header, and the payload after it
+        the header must be a JSON object with a known type
+        its fields must be there, with legal values
+        the payload must fit the header
 
     Args:
         datagram: the bytes returned by recvfrom().
